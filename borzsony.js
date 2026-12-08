@@ -3002,6 +3002,30 @@ core_BlurRenderer.__super__ = h3d_scene_fwd_Renderer;
 Object.assign(core_BlurRenderer.prototype, {
 	__class__: core_BlurRenderer
 });
+class core_Clipboard {
+	static copy(text,done) {
+		let manual = function() {
+			window.prompt("Másold ki ezt az azonosítót:",text);
+			if(done != null) {
+				done(false);
+			}
+		};
+		let clip = $global.navigator.clipboard;
+		if(clip == null || clip.writeText == null) {
+			manual();
+			return;
+		}
+		clip.writeText(text).then(function(_) {
+			if(done != null) {
+				done(true);
+			}
+		},function(_) {
+			manual();
+		});
+	}
+}
+$hxClasses["core.Clipboard"] = core_Clipboard;
+core_Clipboard.__name__ = "core.Clipboard";
 class core_DeviceSensors {
 	constructor() {
 		this.gotReading = false;
@@ -3999,6 +4023,9 @@ class core_log_Log {
 		if(core_log_Log.sink != null) {
 			core_log_Log.sink.flush();
 		}
+	}
+	static get_machineId() {
+		return core_log_MachineId.get();
 	}
 	static environment() {
 		let w = window;
@@ -63280,6 +63307,7 @@ class ui_SettingsMenu {
 		this.scroll = 0.;
 		this.panelH = 0;
 		this.toggles = [];
+		this.idCopied = false;
 		this.visible = false;
 		this.settings = settings;
 		this.layers = layers;
@@ -63493,6 +63521,27 @@ class ui_SettingsMenu {
 			}
 		};
 		y += 48;
+		this.idButton = new ui_MenuButton(this.root,font,"",inner,40,1);
+		let _this10 = this.idButton;
+		_this10.posChanged = true;
+		_this10.x = 30;
+		_this10.posChanged = true;
+		_this10.y = y;
+		this.idButton.onClick = function() {
+			if(!_gthis.dragged) {
+				core_Clipboard.copy(core_log_Log.get_machineId(),function(ok) {
+					_gthis.idCopied = ok;
+					_gthis.refresh();
+					if(ok) {
+						haxe_Timer.delay(function() {
+							_gthis.idCopied = false;
+							_gthis.refresh();
+						},2000);
+					}
+				});
+			}
+		};
+		y += 48;
 		let mapButton = new ui_MenuButton(this.root,font,core_Platform.get_touch() ? "Felülnézeti térkép" : "Felülnézeti térkép (O)",inner,40,1);
 		mapButton.posChanged = true;
 		mapButton.x = 30;
@@ -63637,6 +63686,7 @@ class ui_SettingsMenu {
 		this.aaButton.setText("Élsimítás (FXAA): " + (this.settings.antiAlias ? this.settings.quality == 0 ? "be (alacsony: ki)" : "be" : "ki"));
 		this.barButton.setText("Gombsor: " + (this.settings.showActionBar ? "be" : "ki"));
 		this.logButton.setText("Hibanapló küldése: " + (this.settings.sendLogs ? "be" : "ki"));
+		this.idButton.setText(this.idCopied ? "Azonosító kimásolva a vágólapra" : "Gép-azonosító: " + core_log_Log.get_machineId() + "  (másolás)");
 		this.filterButton.setText(ui_LandmarkOverlay.FILTER_NAMES[this.settings.overlayFilter]);
 		let _g = 0;
 		let _g1 = this.toggles;
