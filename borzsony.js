@@ -1968,26 +1968,28 @@ class core_Assets {
 	}
 	static preload(onProgress,onDone,onError) {
 		let req = new XMLHttpRequest();
-		req.open("GET","manifest.json");
+		req.open("GET","manifest.json?t=" + new Date().getTime());
 		req.onerror = function(_) {
 			onError("A fájllista nem tölthető le.");
 		};
 		req.onload = function(_) {
-			let list;
+			let m;
 			try {
-				list = JSON.parse(req.responseText).files;
+				m = JSON.parse(req.responseText);
 			} catch( _g ) {
-				list = null;
+				m = null;
 			}
+			let list = m == null ? null : m.files;
 			if(list == null) {
 				onError("Hibás fájllista.");
 				return;
 			}
-			core_Assets.fetchAll(list,onProgress,onDone,onError);
+			let version = m.version;
+			core_Assets.fetchAll(list,version == null ? "" : "?v=" + encodeURIComponent(version),onProgress,onDone,onError);
 		};
 		req.send();
 	}
-	static fetchAll(list,onProgress,onDone,onError) {
+	static fetchAll(list,query,onProgress,onDone,onError) {
 		let total = 0.;
 		let _g = 0;
 		while(_g < list.length) {
@@ -2016,45 +2018,65 @@ class core_Assets {
 			}
 			onProgress(total > 0 ? Math.min(1,sum / total) : 1,name);
 		};
-		let pump = null;
-		pump = function() {
+		let fetchOne = null;
+		let pump = function() {
 			while(!failed && active < 6 && next < list.length) {
 				next += 1;
 				let i = next - 1;
-				let f = list[i];
 				active += 1;
-				let x = new XMLHttpRequest();
-				x.open("GET",f.path);
-				x.responseType = "arraybuffer";
-				x.onprogress = function(e) {
-					got[i] = e.lengthComputable ? f.size * e.loaded / e.total : got[i];
-					report(f.path);
-				};
-				x.onerror = function(_) {
-					failed = true;
-					onError("Nem tölthető le: " + f.path);
-				};
-				x.onload = function(_) {
-					if(x.status != 200) {
-						failed = true;
-						onError("Nem tölthető le: " + f.path + " (" + x.status + ")");
-						return;
-					}
-					let key = core_Assets.normalize(f.path);
-					let value = haxe_io_Bytes.ofData(x.response);
-					core_Assets.files.h[key] = value;
-					got[i] = f.size;
-					active -= 1;
-					finished += 1;
-					report(f.path);
-					if(finished == list.length) {
-						onDone();
-					} else {
-						pump();
-					}
-				};
-				x.send();
+				fetchOne(i,1);
 			}
+		};
+		fetchOne = function(i,attempt) {
+			let f = list[i];
+			let x = new XMLHttpRequest();
+			x.open("GET",f.path + query);
+			x.responseType = "arraybuffer";
+			x.timeout = 120000;
+			x.onprogress = function(e) {
+				got[i] = e.lengthComputable ? f.size * e.loaded / e.total : got[i];
+				report(f.path);
+			};
+			let fail = function(why) {
+				if(failed) {
+					return;
+				}
+				if(attempt < 4 && x.status != 404) {
+					got[i] = 0;
+					report(f.path);
+					haxe_Timer.delay(function() {
+						fetchOne(i,attempt + 1);
+					},1000 * (1 << attempt - 1));
+					return;
+				}
+				failed = true;
+				onError("Nem tölthető le: " + f.path + why);
+			};
+			x.onerror = function(_) {
+				fail("");
+			};
+			x.ontimeout = function(_) {
+				fail(" (időtúllépés)");
+			};
+			x.onload = function(_) {
+				if(x.status != 200) {
+					fail(" (" + x.status + ")");
+					return;
+				}
+				let key = core_Assets.normalize(f.path);
+				let value = haxe_io_Bytes.ofData(x.response);
+				core_Assets.files.h[key] = value;
+				got[i] = f.size;
+				active -= 1;
+				finished += 1;
+				report(f.path);
+				if(finished == list.length) {
+					onDone();
+				} else {
+					pump();
+				}
+			};
+			x.send();
 		};
 		pump();
 	}
