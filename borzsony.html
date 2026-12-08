@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Wanderer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#15120e">
+<style>
+  html, body { margin: 0; height: 100%; background: #15120e; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #webgl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #15120e; color: #ece4d0; font: 16px system-ui, sans-serif; z-index: 10; padding: 0 16px; text-align: center; }
+  #loading h1 { margin: 0; font-weight: 600; font-size: 28px; color: #ffd9a0; }
+  #loading-track { width: min(420px, 80vw); height: 8px; background: #3a3226; }
+  #credits { position: absolute; bottom: 14px; left: 16px; right: 16px; font-size: 12px; color: #a89c84; }
+  #credits a { color: #d8c8a0; }
+  #loading-bar { height: 100%; width: 0; background: #c89850; transition: width .15s linear; }
+</style>
+</head>
+<body>
+<canvas id="webgl"></canvas>
+<div id="loading">
+  <h1>Wanderer</h1>
+  <div id="loading-track"><div id="loading-bar"></div></div>
+  <div id="loading-text">Indítás…</div>
+  <div id="credits">Térkép- és épületadat © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> közreműködők (ODbL) · Contains modified Copernicus Sentinel data 2025 · ESA WorldCover 2021 (CC BY 4.0) · <a href="LICENSES.md" target="_blank" rel="noopener">Források</a></div>
+</div>
+<script>
+// Heaps declares WebGL fragment shaders mediump; phone GPUs (iOS Safari, many Android) run that as fp16, where distances of a few km
+// in the fog / sky shaders overflow and the scene drowns in fog colour. Ask for highp instead (desktop GPUs already treat it so).
+(function () {
+  function patch(proto) {
+    if (!proto || !proto.shaderSource) return;
+    var orig = proto.shaderSource;
+    proto.shaderSource = function (shader, src) {
+      return orig.call(this, shader, src.replace("precision mediump float;", "precision highp float;"));
+    };
+  }
+  if (typeof WebGLRenderingContext !== "undefined") patch(WebGLRenderingContext.prototype);
+  if (typeof WebGL2RenderingContext !== "undefined") patch(WebGL2RenderingContext.prototype);
+})();
+</script>
+<script src="borzsony.js"></script>
+</body>
+</html>

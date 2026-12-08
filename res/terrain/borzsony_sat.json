@@ -1,0 +1,40 @@
+{
+ "look": "sat",
+ "tile": 512,
+ "base_mpp": 10.0,
+ "lods": [
+  {
+   "mpp": 10.0,
+   "cols": 4,
+   "rows": 6
+  },
+  {
+   "mpp": 20.0,
+   "cols": 2,
+   "rows": 3
+  },
+  {
+   "mpp": 40.0,
+   "cols": 1,
+   "rows": 2
+  },
+  {
+   "mpp": 80.0,
+   "cols": 1,
+   "rows": 1
+  }
+ ],
+ "top_m": 26000.0,
+ "width_m": 19405.23,
+ "depth_m": 25984.89,
+ "files": "res/terrain/map/sat_{k}_{c}_{r}.jpg",
+ "attribution": "Contains modified Copernicus Sentinel data 2025 (Sentinel-2 L2A)",
+ "scenes": [
+  "S2C_34TCT_20250622_0_L2A",
+  "S2C_34UCU_20250622_0_L2A",
+  "S2C_34TCT_20250702_0_L2A",
+  "S2C_34UCU_20250702_0_L2A",
+  "S2A_34TCT_20250813_0_L2A",
+  "S2A_34UCU_20250813_1_L2A"
+ ]
+}

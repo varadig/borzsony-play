@@ -1,0 +1,73 @@
+{
+  "name": "borzsony",
+  "width": 2048,
+  "height": 2048,
+  "bbox": {
+    "south": 47.78,
+    "west": 18.78,
+    "north": 48.015,
+    "east": 19.04
+  },
+  "min_elevation": 95.06,
+  "max_elevation": 939.38,
+  "real_width_m": 19405.23,
+  "real_depth_m": 25984.89,
+  "cell_size_x_m": 9.4798,
+  "cell_size_y_m": 12.6941,
+  "origin": "south-west corner; x = east, y = north",
+  "height_encoding": "uint16 little-endian; metres = min_elevation + v / 65535 * (max_elevation - min_elevation)",
+  "height_row_order": "south_to_north (row 0 = south, index = j * width + i, position = (i * cell_size_x_m, j * cell_size_y_m))",
+  "splat_row_order": "north_to_south (image convention, row 0 = north; sample with v = 1 - y / real_depth_m)",
+  "splat_channels": {
+    "R": "dirt trails and forest roads",
+    "G": "forest floor / meadow",
+    "B": "rock and steep ridges",
+    "A": "stream beds, gravel banks, railway ballast"
+  },
+  "landuse_channels": {
+    "R": "asphalt road core",
+    "G": "road shoulder / verge",
+    "B": "settlement footprint (peak ~0.85)",
+    "A": "meadow / grassland"
+  },
+  "landuse_row_order": "north_to_south (same as splat)",
+  "vectors_version": 3,
+  "landcover_file": "borzsony_landcover.png",
+  "landcover_classes": {
+    "0": "no data",
+    "1": "tree",
+    "2": "shrub",
+    "3": "grass",
+    "4": "cropland",
+    "5": "built-up",
+    "6": "bare",
+    "7": "water",
+    "8": "wetland"
+  },
+  "landcover_note": "8-bit class index, north_to_south; OpenStreetMap polygons win over ESA WorldCover (10 m) where both exist",
+  "buildings_file": "borzsony_buildings.json",
+  "water_file": "borzsony_water.json",
+  "credits": [
+    "\u00a9 OpenStreetMap contributors (ODbL)",
+    "ESA WorldCover 2021 v200 (CC BY 4.0)"
+  ],
+  "forest_channels": {
+    "R": "canopy density 0-255 (0 on trails, roads, streams, meadows, settlements)",
+    "G": "tree height, 0-255 -> 0-40 m (metres = G / 255 * 40)",
+    "B": "species: 0-85 oak/hornbeam (0-29 = alder/willow in wet valleys), 86-170 beech, 171-255 conifer"
+  },
+  "forest_row_order": "north_to_south (same as splat)",
+  "recommended_scale": {
+    "horizontal": 0.35,
+    "vertical": 1.1
+  },
+  "source": {
+    "elevation": "AWS Terrain Tiles (Terrarium)",
+    "zoom": 13,
+    "tiles": 63,
+    "vectors": "OpenStreetMap via Overpass (ODbL)",
+    "landcover": "ESA WorldCover 2021 v200, CC BY 4.0",
+    "canopy": "synthetic (elevation, aspect, slope, stream distance, OSM forest polygons)"
+  },
+  "generated_utc": "2026-12-07T09:43:47+00:00"
+}
