@@ -203,6 +203,13 @@ class Std {
 		}
 		return v;
 	}
+	static random(x) {
+		if(x <= 0) {
+			return 0;
+		} else {
+			return Math.floor(Math.random() * x);
+		}
+	}
 }
 $hxClasses["Std"] = Std;
 Std.__name__ = "Std";
@@ -293,6 +300,16 @@ class StringTools {
 	}
 	static trim(s) {
 		return StringTools.ltrim(StringTools.rtrim(s));
+	}
+	static lpad(s,c,l) {
+		if(c.length <= 0) {
+			return s;
+		}
+		let buf_b = "";
+		l -= s.length;
+		while(buf_b.length < l) buf_b += c == null ? "null" : "" + c;
+		buf_b += s == null ? "null" : "" + s;
+		return buf_b;
 	}
 	static replace(s,sub,by) {
 		return s.split(sub).join(by);
@@ -709,6 +726,8 @@ class borzsony_Main extends hxd_App {
 		this.benchT0 = 0.;
 		this.benchMap = -1;
 		this.groundNormal = new h3d_VectorImpl(0.,0.,0.);
+		this.hitchSkipped = 0;
+		this.hitchCooldown = 0.;
 		this.spots = [];
 		this.infoTimer = 0.;
 		this.searchKeyHeld = false;
@@ -735,6 +754,7 @@ class borzsony_Main extends hxd_App {
 		super._hx_constructor();
 	}
 	init() {
+		let initStart = HxOverrides.now() / 1000;
 		let fixOff = new URLSearchParams(window.location.search).get("fixoff");
 		core_RenderFixes.switchOff(fixOff);
 		this.renderer = new core_BlurRenderer();
@@ -868,6 +888,8 @@ class borzsony_Main extends hxd_App {
 			_gthis.input.lock();
 		};
 		this.menu.onQuit = function() {
+			core_log_Log.write(0,"session","quit: " + core_log_Log.counts[2] + " errors, " + core_log_Log.counts[1] + " warnings");
+			core_log_Log.flush();
 			hxd_System.exit();
 		};
 		this.streetHudView = this.uiLayers.adopt(1,function() {
@@ -1033,6 +1055,24 @@ class borzsony_Main extends hxd_App {
 		_this.y = 8;
 		this.info.set_textColor(16777215);
 		this.info.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.8};
+		let win = hxd_Window.getInstance();
+		win.addResizeEvent(function() {
+			core_log_Log.write(0,"ui","resize " + win.get_width() + "x" + win.get_height() + " px (scene " + _gthis.s2d.width + "x" + _gthis.s2d.height + ")");
+		});
+		core_log_Log.write(0,"session","world ready in " + Math.round((HxOverrides.now() / 1000 - initStart) * 10) / 10 + " s: " + this.streets.chains.length + " street chains, " + ("quality " + this.settings.quality + ", touch " + Std.string(core_Platform.get_touch()) + ", bar " + Std.string(this.bar != null) + ", start " + (this.player.eyeX | 0) + "," + (this.player.eyeY | 0)));
+	}
+	hitchCheck(dt) {
+		this.hitchCooldown -= dt;
+		if(dt < 0.4) {
+			return;
+		}
+		if(this.hitchCooldown > 0) {
+			this.hitchSkipped++;
+			return;
+		}
+		core_log_Log.write(1,"perf","slow frame " + (dt * 1000 | 0) + " ms at " + (this.viewX | 0) + "," + (this.viewY | 0) + (this.bird.state != 0 ? " (bird)" : "") + (this.hitchSkipped > 0 ? ", " + this.hitchSkipped + " more since the last line" : ""));
+		this.hitchSkipped = 0;
+		this.hitchCooldown = 10;
 	}
 	streetMarkers() {
 		let out = [];
@@ -1195,6 +1235,7 @@ class borzsony_Main extends hxd_App {
 		if(m == this.mode) {
 			return;
 		}
+		core_log_Log.write(0,"input","click mode " + Std.string(m));
 		let wasOff = this.mode == ui_ClickMode.None;
 		this.mode = m;
 		this.overlay.set_clickMode(m);
@@ -1222,6 +1263,7 @@ class borzsony_Main extends hxd_App {
 		this.placeOnGround(m.x,m.y);
 	}
 	placeOnGround(x,y) {
+		core_log_Log.write(0,"teleport","to " + (x | 0) + "," + (y | 0));
 		this.bird.cancel();
 		this.terrain.prime(x,y,6);
 		this.primeAll(x,y);
@@ -1256,9 +1298,13 @@ class borzsony_Main extends hxd_App {
 					continue;
 				}
 				this.player.teleport(px,py,body.z);
+				if(ring > 0) {
+					core_log_Log.write(0,"teleport","landed " + Math.round(r / sh) + " m from the target");
+				}
 				return;
 			}
 		}
+		core_log_Log.write(1,"teleport","no standable spot within 40 m of " + (x | 0) + "," + (y | 0) + ": placed on the bare ground");
 		this.player.teleport(x,y,this.terrain.getHeightAt(x,y) + 0.02);
 	}
 	applyQuality() {
@@ -1276,9 +1322,15 @@ class borzsony_Main extends hxd_App {
 		this.buildings.setQuality(q);
 		this.roads.radius = 1100 * r;
 		this.pop.setUnderstoryVisible(q > 0 && this.layers.isOn("understory"));
-		hxd_Window.getInstance().useScreenPixels = q == 2;
+		let win = hxd_Window.getInstance();
+		if(win.useScreenPixels != (q == 2)) {
+			win.useScreenPixels = q == 2;
+			win.checkResize();
+		}
+		core_log_Log.write(0,"render","quality " + ["low","medium","high"][q] + ": " + win.get_width() + "x" + win.get_height() + " px, screen pixels " + (win.useScreenPixels == null ? "null" : "" + win.useScreenPixels) + ", devicePixelRatio " + window.devicePixelRatio);
 	}
 	goToMarker(m) {
+		core_log_Log.write(0,"teleport","target \"" + m.name + "\" (" + m.kind + ")");
 		let dx = m.x - this.viewX;
 		let dy = m.y - this.viewY;
 		let _gthis = this;
@@ -1333,6 +1385,7 @@ class borzsony_Main extends hxd_App {
 		if(this.topMap == null) {
 			this.topMap = new ui_map_MapController(this.mapLayer,this.terrain.data,this.geo,this.overlay.markers,($_=this.overlay,$bind($_,$_.kindVisible)),this.terrain.scaleH,this.settings.mapSatellite,this.streets);
 			this.topMap.onClose = function() {
+				core_log_Log.write(0,"map","closed");
 				_gthis.overlay.setHidden(false);
 				_gthis.info.set_visible(true);
 				_gthis.input.lock();
@@ -1358,6 +1411,7 @@ class borzsony_Main extends hxd_App {
 		this.input.unlock();
 		this.overlay.setHidden(true);
 		this.info.set_visible(false);
+		core_log_Log.write(0,"map","open");
 		this.topMap.open(this.viewX,this.viewY,this.viewBearing());
 	}
 	fxBenchFrame(e) {
@@ -1485,6 +1539,7 @@ class borzsony_Main extends hxd_App {
 		return parts.join("  ·  ");
 	}
 	toggleBird() {
+		core_log_Log.write(0,"bird",this.bird.state != 0 ? "glide down" : "start");
 		if(this.bird.state != 0) {
 			this.bird.toggle();
 			return;
@@ -1598,6 +1653,7 @@ class borzsony_Main extends hxd_App {
 		this.player.setLook(Math.atan2(45,45),0.05);
 	}
 	update(dt) {
+		this.hitchCheck(dt);
 		if(this.searchKeyHeld && !hxd_Key.isDown(76) && !this.padUpHeld()) {
 			this.searchKeyHeld = false;
 		}
@@ -1915,6 +1971,8 @@ class borzsony_Main extends hxd_App {
 		}
 	}
 	static main() {
+		core_log_Log.init("web");
+		core_log_Log.setUploadAllowed(core_Settings.load().sendLogs);
 		let page = window.document;
 		let status = function(text,frac) {
 			if(frac == null) {
@@ -1929,14 +1987,17 @@ class borzsony_Main extends hxd_App {
 				bar.style.width = Math.round(frac * 100) + "%";
 			}
 		};
+		let t0 = HxOverrides.now() / 1000;
 		core_Assets.preload(function(f,name) {
 			status("Adatok letöltése… " + Math.round(f * 100) + "%",f);
 		},function() {
+			core_log_Log.write(0,"assets","downloaded in " + Math.round((HxOverrides.now() / 1000 - t0) * 10) / 10 + " s");
 			status("Világ felépítése…",1);
 			haxe_Timer.delay(function() {
 				new borzsony_Main();
 			},60);
 		},function(msg) {
+			core_log_Log.write(2,"assets",msg);
 			status(msg);
 		});
 	}
@@ -1959,6 +2020,7 @@ class core_Assets {
 		let key = core_Assets.normalize(path);
 		let b = core_Assets.files.h[key];
 		if(b == null) {
+			core_log_Log.write(2,"assets","not loaded: " + path);
 			throw haxe_Exception.thrown("Asset not loaded: " + path);
 		}
 		return b;
@@ -1972,6 +2034,7 @@ class core_Assets {
 		req.onerror = function(_) {
 			onError("A fájllista nem tölthető le.");
 		};
+		core_log_Log.write(0,"assets","loading the file list");
 		req.onload = function(_) {
 			let m;
 			try {
@@ -1984,6 +2047,7 @@ class core_Assets {
 				onError("Hibás fájllista.");
 				return;
 			}
+			core_log_Log.configureUpload(m.log,m.logLevel == "info" ? 0 : 1);
 			let version = m.version;
 			core_Assets.fetchAll(list,version == null ? "" : "?v=" + encodeURIComponent(version),onProgress,onDone,onError);
 		};
@@ -2042,6 +2106,7 @@ class core_Assets {
 					return;
 				}
 				if(attempt < 4 && x.status != 404) {
+					core_log_Log.write(1,"assets","" + f.path + why + ": retry " + (attempt + 1) + " of " + 4);
 					got[i] = 0;
 					report(f.path);
 					haxe_Timer.delay(function() {
@@ -3020,18 +3085,24 @@ class core_DeviceSensors {
 		}
 		let geo = $global.navigator.geolocation;
 		if(geo == null) {
+			core_log_Log.write(1,"gps","no geolocation API in this browser");
 			this.gpsStatus = 4;
 			return;
 		}
 		this.gpsStatus = 1;
+		core_log_Log.write(0,"gps","start");
 		let _gthis = this;
 		this.watchId = geo.watchPosition(function(pos) {
 			_gthis.lat = pos.coords.latitude;
 			_gthis.lon = pos.coords.longitude;
 			_gthis.accuracy = pos.coords.accuracy;
+			if(_gthis.gpsStatus != 2) {
+				core_log_Log.write(0,"gps","first fix, accuracy " + Math.round(_gthis.accuracy) + " m");
+			}
 			_gthis.gpsStatus = 2;
 			_gthis.fixCount++;
 		},function(err) {
+			core_log_Log.write(1,"gps","error " + err.code + ": " + err.message);
 			if(err.code == 1) {
 				_gthis.gpsStatus = 3;
 			} else if(err.code == 2) {
@@ -3103,13 +3174,16 @@ class core_DeviceSensors {
 						_gthis.onQuaternion(q[0],q[1],q[2],q[3]);
 					}
 				});
-				this.sensor.addEventListener("error",function(_) {
+				this.sensor.addEventListener("error",function(e) {
+					core_log_Log.write(1,"sensors","AbsoluteOrientationSensor error (" + (e.error != null ? e.error.name : "?") + "), falling back to deviceorientation");
 					_gthis.sensor = null;
 					_gthis.legacy();
 				});
 				this.sensor.start();
 				return;
 			} catch( _g ) {
+				let e = haxe_Exception.caught(_g).unwrap();
+				core_log_Log.write(1,"sensors","AbsoluteOrientationSensor not usable: " + Std.string(e));
 				this.sensor = null;
 			}
 		}
@@ -3709,6 +3783,7 @@ $hxClasses["core.RenderFixes"] = core_RenderFixes;
 core_RenderFixes.__name__ = "core.RenderFixes";
 class core_Settings {
 	constructor() {
+		this.sendLogs = true;
 		this.showActionBar = true;
 		this.antiAlias = true;
 		this.mapSatellite = false;
@@ -3742,7 +3817,7 @@ class core_Settings {
 			let v = _g_value;
 			l[k] = v;
 		}
-		core_UserData.write("settings.json",JSON.stringify({ mouseSensitivity : this.mouseSensitivity, masterVolume : this.masterVolume, showMinimap : this.showMinimap, overlayOn : this.overlayOn, overlayFilter : this.overlayFilter, overlayMinDist : this.overlayMinDist, overlayMaxDist : this.overlayMaxDist, overlayOpacity : this.overlayOpacity, grassDensity : this.grassDensity, flyToTeleport : this.flyToTeleport, quality : this.quality, gpsOn : this.gpsOn, gyroOn : this.gyroOn, mapSatellite : this.mapSatellite, antiAlias : this.antiAlias, showActionBar : this.showActionBar, layers : l},null,"  "));
+		core_UserData.write("settings.json",JSON.stringify({ mouseSensitivity : this.mouseSensitivity, masterVolume : this.masterVolume, showMinimap : this.showMinimap, overlayOn : this.overlayOn, overlayFilter : this.overlayFilter, overlayMinDist : this.overlayMinDist, overlayMaxDist : this.overlayMaxDist, overlayOpacity : this.overlayOpacity, grassDensity : this.grassDensity, flyToTeleport : this.flyToTeleport, quality : this.quality, gpsOn : this.gpsOn, gyroOn : this.gyroOn, mapSatellite : this.mapSatellite, antiAlias : this.antiAlias, showActionBar : this.showActionBar, sendLogs : this.sendLogs, layers : l},null,"  "));
 	}
 	clampRange() {
 		this.overlayMaxDist = core_Settings.clamp(this.overlayMaxDist,250.,15000);
@@ -3808,6 +3883,9 @@ class core_Settings {
 			if(Object.prototype.hasOwnProperty.call(o,"showActionBar")) {
 				s.showActionBar = o.showActionBar == true;
 			}
+			if(Object.prototype.hasOwnProperty.call(o,"sendLogs")) {
+				s.sendLogs = o.sendLogs == true;
+			}
 			if(Object.prototype.hasOwnProperty.call(o,"grassDensity")) {
 				s.grassDensity = core_Settings.clamp(o.grassDensity,0,1);
 			}
@@ -3821,6 +3899,8 @@ class core_Settings {
 				}
 			}
 		} catch( _g ) {
+			let e = haxe_Exception.caught(_g).unwrap();
+			core_log_Log.write(1,"settings","settings.json unreadable, defaults used: " + Std.string(e));
 		}
 		return s;
 	}
@@ -3880,6 +3960,307 @@ class core_UserData {
 }
 $hxClasses["core.UserData"] = core_UserData;
 core_UserData.__name__ = "core.UserData";
+class core_log_Log {
+	static write(level,tag,msg) {
+		if(level < core_log_Log.minLevel) {
+			return;
+		}
+		core_log_Log.counts[level]++;
+		let now = new Date();
+		let line = core_log_LogFormat.line(now,core_log_Log.millis(),level,tag,msg);
+		core_log_Log.echo(level,line);
+		if(core_log_Log.sink != null) {
+			core_log_Log.sink.add(now,level,tag,line);
+		}
+	}
+	static init(build) {
+		if(core_log_Log.sink != null) {
+			return;
+		}
+		let id = core_log_MachineId.get();
+		core_log_Log.sink = new core_log_LogSink(id);
+		haxe_Log.trace = function(v,pos) {
+			core_log_Log.write(0,pos == null ? "trace" : pos.className.split(".").pop(),Std.string(v));
+		};
+		core_log_Log.hookErrors();
+		core_log_Log.write(0,"session","start: machine " + id + ", build " + build + ", " + core_log_Log.environment());
+	}
+	static configureUpload(url,from) {
+		if(core_log_Log.sink != null) {
+			core_log_Log.sink.configure(url,from);
+		}
+	}
+	static setUploadAllowed(on) {
+		if(core_log_Log.sink != null) {
+			core_log_Log.sink.setAllowed(on);
+		}
+	}
+	static flush() {
+		if(core_log_Log.sink != null) {
+			core_log_Log.sink.flush();
+		}
+	}
+	static environment() {
+		let w = window;
+		return "screen " + Std.string(w.innerWidth) + "x" + Std.string(w.innerHeight) + " css px, devicePixelRatio " + w.devicePixelRatio + ", touch " + Std.string(core_Platform.get_touch()) + ", " + w.navigator.userAgent;
+	}
+	static millis() {
+		return Date.now() % 1000 | 0;
+	}
+	static echo(level,line) {
+		let c = $global.console;
+		switch(level) {
+		case 0:
+			c.info(line);
+			break;
+		case 1:
+			c.warn(line);
+			break;
+		case 2:
+			c.error(line);
+			break;
+		}
+	}
+	static hookErrors() {
+		let w = window;
+		w.addEventListener("error",function(e) {
+			let where = e.filename != null ? " (" + Std.string(e.filename) + ":" + Std.string(e.lineno) + ":" + Std.string(e.colno) + ")" : "";
+			let stack = e.error != null && e.error.stack != null ? "\n" + Std.string(e.error.stack) : "";
+			core_log_Log.write(2,"uncaught",Std.string(e.message) + where + stack);
+			core_log_Log.flush();
+		});
+		w.addEventListener("unhandledrejection",function(e) {
+			core_log_Log.write(2,"uncaught","unhandled promise rejection: " + Std.string(e.reason));
+			core_log_Log.flush();
+		});
+		let canvas = window.document.getElementById("webgl");
+		if(canvas != null) {
+			canvas.addEventListener("webglcontextlost",function(_) {
+				core_log_Log.write(2,"render","WebGL context lost");
+				core_log_Log.flush();
+			});
+			canvas.addEventListener("webglcontextrestored",function(_) {
+				core_log_Log.write(0,"render","WebGL context restored");
+			});
+		}
+		w.addEventListener("pagehide",function(_) {
+			core_log_Log.write(0,"session","page hidden: " + core_log_Log.counts[2] + " errors, " + core_log_Log.counts[1] + " warnings");
+			core_log_Log.flush();
+		});
+	}
+}
+$hxClasses["core.log.Log"] = core_log_Log;
+core_log_Log.__name__ = "core.log.Log";
+class core_log_LogFormat {
+	static line(d,ms,level,tag,msg) {
+		return core_log_LogFormat.stamp(d,ms) + " " + core_log_LogLevel.label(level) + " [" + tag + "] " + StringTools.replace(StringTools.replace(msg,"\r",""),"\n","\n    ");
+	}
+	static stamp(d,ms) {
+		let tmp = core_log_LogFormat.day(d) + " ";
+		let v = d.getHours();
+		let v1 = d.getMinutes();
+		let v2 = d.getSeconds();
+		return tmp + (v < 10 ? "0" + v : Std.string(v)) + ":" + (v1 < 10 ? "0" + v1 : Std.string(v1)) + ":" + (v2 < 10 ? "0" + v2 : Std.string(v2)) + "." + StringTools.lpad(ms == null ? "null" : "" + ms,"0",3);
+	}
+	static day(d) {
+		let v = d.getMonth() + 1;
+		let v1 = d.getDate();
+		return d.getFullYear() + "-" + (v < 10 ? "0" + v : Std.string(v)) + "-" + (v1 < 10 ? "0" + v1 : Std.string(v1));
+	}
+	static cleanId(s) {
+		if(s == null) {
+			return "unknown";
+		}
+		let b_b = "";
+		let dash = false;
+		let _g = 0;
+		let _g1 = s.length;
+		while(_g < _g1) {
+			let i = _g++;
+			let c = HxOverrides.cca(s.toLowerCase(),i);
+			let ok = c >= 97 && c <= 122 || c >= 48 && c <= 57;
+			if(ok) {
+				b_b += String.fromCodePoint(c);
+				dash = false;
+			} else if(!dash && b_b.length > 0) {
+				b_b += "-";
+				dash = true;
+			}
+		}
+		let r = b_b;
+		while(r.endsWith("-")) r = HxOverrides.substr(r,0,r.length - 1);
+		if(r.length > 48) {
+			r = HxOverrides.substr(r,0,48);
+		}
+		if(r == "") {
+			return "unknown";
+		} else {
+			return r;
+		}
+	}
+	static webKind(ua) {
+		let u = ua.toLowerCase();
+		let os = u.indexOf("iphone") >= 0 ? "iphone" : u.indexOf("ipad") >= 0 ? "ipad" : u.indexOf("android") >= 0 ? "android" : u.indexOf("mac os") >= 0 ? "mac" : u.indexOf("windows") >= 0 ? "win" : u.indexOf("linux") >= 0 ? "linux" : "other";
+		let br = u.indexOf("edg/") >= 0 ? "edge" : u.indexOf("firefox") >= 0 || u.indexOf("fxios") >= 0 ? "firefox" : u.indexOf("crios") >= 0 || u.indexOf("chrome") >= 0 ? "chrome" : u.indexOf("safari") >= 0 ? "safari" : "web";
+		return os + "-" + br;
+	}
+	static randomHex() {
+		let s = "";
+		s += StringTools.hex(Std.random(16));
+		s += StringTools.hex(Std.random(16));
+		s += StringTools.hex(Std.random(16));
+		s += StringTools.hex(Std.random(16));
+		s += StringTools.hex(Std.random(16));
+		s += StringTools.hex(Std.random(16));
+		return s.toLowerCase();
+	}
+}
+$hxClasses["core.log.LogFormat"] = core_log_LogFormat;
+core_log_LogFormat.__name__ = "core.log.LogFormat";
+class core_log_LogLevel {
+	static label(this1) {
+		switch(this1) {
+		case 0:
+			return "INFO ";
+		case 1:
+			return "WARN ";
+		case 2:
+			return "ERROR";
+		}
+	}
+}
+class core_log_LogSink {
+	constructor(id) {
+		this.heldLines = [];
+		this.tailDirty = false;
+		this.allowed = true;
+		this.from = 1;
+		this.tail = [];
+		this.pending = [];
+		this.id = id;
+		let old = core_UserData.read("log_tail.txt");
+		if(old != null) {
+			let _g = 0;
+			let _g1 = old.split("\n");
+			while(_g < _g1.length) {
+				let l = _g1[_g];
+				++_g;
+				if(l != "") {
+					this.tail.push(l);
+				}
+			}
+		}
+	}
+	configure(target,level) {
+		this.url = target == null || target == "" ? "" : target;
+		this.from = level;
+		if(this.allowed && this.url != "") {
+			let _g = 0;
+			let _g1 = this.heldLines;
+			while(_g < _g1.length) {
+				let h = _g1[_g];
+				++_g;
+				if(h.level >= this.from || h.tag == "session") {
+					this.pending.push(h.line);
+				}
+			}
+		}
+		this.heldLines.length = 0;
+		this.flush();
+	}
+	setAllowed(on) {
+		this.allowed = on;
+		if(!on) {
+			this.pending.length = 0;
+		}
+	}
+	add(d,level,tag,line) {
+		this.tail.push(line);
+		if(this.tail.length > 400) {
+			this.tail.splice(0,this.tail.length - 400);
+		}
+		this.tailDirty = true;
+		if(this.url == null) {
+			if(this.heldLines.length < 300) {
+				this.heldLines.push({ level : level, tag : tag, line : line});
+			}
+		} else if(this.allowed && this.url != "" && (level >= this.from || tag == "session")) {
+			this.pending.push(line);
+		}
+		if(level == 2) {
+			this.flush();
+		} else if(this.timer == null) {
+			this.timer = haxe_Timer.delay($bind(this,this.flush),2000);
+		}
+	}
+	flush() {
+		if(this.timer != null) {
+			this.timer.stop();
+			this.timer = null;
+		}
+		if(this.tailDirty) {
+			this.tailDirty = false;
+			core_UserData.write("log_tail.txt",this.tail.join("\n"));
+		}
+		if(this.url == null || !(this.allowed && this.url != "") || this.pending.length == 0) {
+			return;
+		}
+		let body = this.pending.join("\n") + "\n";
+		this.pending.length = 0;
+		let s = this.id;
+		let to = this.url + (this.url.indexOf("?") < 0 ? "?" : "&") + "id=" + encodeURIComponent(s);
+		let nav = $global.navigator;
+		if(window.document.visibilityState == "hidden" && nav.sendBeacon != null) {
+			nav.sendBeacon(to,body);
+			return;
+		}
+		let x = new XMLHttpRequest();
+		x.open("POST",to);
+		x.setRequestHeader("Content-Type","text/plain;charset=UTF-8");
+		let _gthis = this;
+		x.onload = function(_) {
+			if(x.status == 404 || x.status == 405) {
+				_gthis.stopUpload("status " + x.status);
+			}
+		};
+		x.onerror = function(_) {
+			return;
+		};
+		x.send(body);
+	}
+	stopUpload(why) {
+		if(this.url == "") {
+			return;
+		}
+		this.url = "";
+		this.pending.length = 0;
+		$global.console.info("log: the server takes no log lines (" + why + "), keeping the last " + 400 + " in localStorage");
+	}
+}
+$hxClasses["core.log.LogSink"] = core_log_LogSink;
+core_log_LogSink.__name__ = "core.log.LogSink";
+Object.assign(core_log_LogSink.prototype, {
+	__class__: core_log_LogSink
+});
+class core_log_MachineId {
+	static get() {
+		if(core_log_MachineId.id != null) {
+			return core_log_MachineId.id;
+		}
+		let saved = core_UserData.read("machine_id.txt");
+		if(saved != null && core_log_LogFormat.cleanId(saved) == StringTools.trim(saved)) {
+			return core_log_MachineId.id = StringTools.trim(saved);
+		}
+		core_log_MachineId.id = core_log_LogFormat.cleanId(core_log_MachineId.make());
+		core_UserData.write("machine_id.txt",core_log_MachineId.id);
+		return core_log_MachineId.id;
+	}
+	static make() {
+		return "web-" + core_log_LogFormat.webKind($global.navigator.userAgent) + "-" + core_log_LogFormat.randomHex();
+	}
+}
+$hxClasses["core.log.MachineId"] = core_log_MachineId;
+core_log_MachineId.__name__ = "core.log.MachineId";
 var format_gif_Block = $hxEnums["format.gif.Block"] = { __ename__:true,__constructs__:null
 	,BFrame: ($_=function(frame) { return {_hx_index:0,frame:frame,__enum__:"format.gif.Block",toString:$estr}; },$_._hx_name="BFrame",$_.__params__ = ["frame"],$_)
 	,BExtension: ($_=function(extension) { return {_hx_index:1,extension:extension,__enum__:"format.gif.Block",toString:$estr}; },$_._hx_name="BExtension",$_.__params__ = ["extension"],$_)
@@ -61972,6 +62353,8 @@ class ui_PoiInfoPanel {
 		try {
 			tmp = hxd_res_Any.fromBytes(rec.image.file,bytes).toImage().toTile();
 		} catch( _g ) {
+			let e = haxe_Exception.caught(_g).unwrap();
+			core_log_Log.write(1,"info","photo " + rec.image.file + " unreadable: " + Std.string(e));
 			tmp = null;
 		}
 		this.imageTile = tmp;
@@ -63095,6 +63478,21 @@ class ui_SettingsMenu {
 			}
 		};
 		y += 48;
+		this.logButton = new ui_MenuButton(this.root,font,"",inner,40,1);
+		let _this9 = this.logButton;
+		_this9.posChanged = true;
+		_this9.x = 30;
+		_this9.posChanged = true;
+		_this9.y = y;
+		this.logButton.onClick = function() {
+			if(!_gthis.dragged) {
+				settings.sendLogs = !settings.sendLogs;
+				settings.save();
+				core_log_Log.setUploadAllowed(settings.sendLogs);
+				_gthis.refresh();
+			}
+		};
+		y += 48;
 		let mapButton = new ui_MenuButton(this.root,font,core_Platform.get_touch() ? "Felülnézeti térkép" : "Felülnézeti térkép (O)",inner,40,1);
 		mapButton.posChanged = true;
 		mapButton.x = 30;
@@ -63238,6 +63636,7 @@ class ui_SettingsMenu {
 		this.flyButton.setText(this.settings.flyToTeleport ? "Teleport fly-to arc: on" : "Teleport fly-to arc: off");
 		this.aaButton.setText("Élsimítás (FXAA): " + (this.settings.antiAlias ? this.settings.quality == 0 ? "be (alacsony: ki)" : "be" : "ki"));
 		this.barButton.setText("Gombsor: " + (this.settings.showActionBar ? "be" : "ki"));
+		this.logButton.setText("Hibanapló küldése: " + (this.settings.sendLogs ? "be" : "ki"));
 		this.filterButton.setText(ui_LandmarkOverlay.FILTER_NAMES[this.settings.overlayFilter]);
 		let _g = 0;
 		let _g1 = this.toggles;
@@ -63387,7 +63786,6 @@ class ui_TouchControls {
 		this.calibrating = false;
 		this.showResume = false;
 		this.input = input;
-		this.ratio = hxd_Window.getInstance().useScreenPixels ? window.devicePixelRatio : 1;
 		this.root = new h2d_Object(s2d);
 		this.stick = new h2d_Graphics(this.root);
 		let font = ui_UiFont.sized(15);
@@ -63682,7 +64080,7 @@ class ui_TouchControls {
 				this.stickNowY = y;
 				this.drawStick();
 			} else if(id == this.lookId) {
-				let k = 1.6 / this.ratio;
+				let k = 1.6 / ui_TouchControls.pixelRatio();
 				let _this = this.input;
 				_this.rawX += (x - this.lookX) * k;
 				_this.rawY += (y - this.lookY) * k;
@@ -63709,6 +64107,13 @@ class ui_TouchControls {
 			}
 			break;
 		default:
+		}
+	}
+	static pixelRatio() {
+		if(hxd_Window.getInstance().useScreenPixels) {
+			return window.devicePixelRatio;
+		} else {
+			return 1;
 		}
 	}
 }
@@ -63751,6 +64156,7 @@ class ui_UiFont {
 			}
 		}
 		if(f == null) {
+			core_log_Log.write(2,"font","no baked UI font for " + size + " px (run tools/build_font.py): the default font has no ő / ű");
 			f = hxd_res_DefaultFont.get().clone();
 		}
 		if(f.size != size) {
@@ -64784,11 +65190,14 @@ class ui_map_MapIndex {
 	static load(region,look) {
 		let p = "res/terrain/" + region + "_" + look + ".json";
 		if(!core_Assets.exists(p)) {
+			core_log_Log.write(1,"map","" + p + " missing: the " + look + " look is not baked");
 			return null;
 		}
 		try {
 			return new ui_map_MapIndex(JSON.parse(core_Assets.text(p)));
 		} catch( _g ) {
+			let e = haxe_Exception.caught(_g).unwrap();
+			core_log_Log.write(2,"map","" + p + " unreadable: " + Std.string(e));
 			return null;
 		}
 	}
@@ -65828,6 +66237,7 @@ class ui_map_MapTiles {
 			_gthis.place(e,h2d_Tile.fromTexture(tex));
 		};
 		img.onerror = function() {
+			core_log_Log.write(1,"map","tile " + path + " did not load");
 			e.loading = false;
 			return e.failed = true;
 		};
@@ -67772,7 +68182,7 @@ class world_BorzsonyPopulator {
 	constructor(s3d,tod,terrain,world,stations,buildings,models) {
 		let hasMap = terrain.data.hasForest();
 		if(!hasMap) {
-			haxe_Log.trace("borzsony_forest.png missing - using the generic forest (run tools/fetch_and_build_borzsony.py)",{ fileName : "src/world/BorzsonyPopulator.hx", lineNumber : 24, className : "world.BorzsonyPopulator", methodName : "new"});
+			core_log_Log.write(1,"forest","borzsony_forest.png missing - using the generic forest (run tools/fetch_and_build_borzsony.py)");
 		}
 		this.base = new world_RegionPopulator(s3d,tod,terrain,world,stations,!hasMap,buildings,models);
 		this.mask = this.base.mask;
@@ -77851,7 +78261,7 @@ class world_buildings_BuildingFile {
 			out.push(r);
 		}
 		if(version != 2) {
-			haxe_Log.trace("buildings.bin version " + version,{ fileName : "src/world/buildings/BuildingFile.hx", lineNumber : 95, className : "world.buildings.BuildingFile", methodName : "readBin"});
+			core_log_Log.write(1,"buildings","buildings.bin version " + version + " (expected 2)");
 		}
 		return out;
 	}
@@ -80495,7 +80905,7 @@ class world_landmarks_LandmarkModelSet {
 				m.x = b.cx;
 				m.y = b.cy;
 			} else {
-				haxe_Log.trace("landmark model " + m.name + ": id " + m.id + " not found",{ fileName : "src/world/landmarks/LandmarkModelSet.hx", lineNumber : 41, className : "world.landmarks.LandmarkModelSet", methodName : "new"});
+				core_log_Log.write(1,"landmarks","model " + m.name + ": id " + m.id + " not found");
 				continue;
 			}
 			if(e.offset != null) {
@@ -80649,7 +81059,7 @@ class world_landmarks_LandmarkModels {
 			world_landmarks_LandmarkModels.ruin(m,p,b,groundAt);
 			break;
 		default:
-			haxe_Log.trace("unknown landmark builder " + m.builder,{ fileName : "src/world/landmarks/LandmarkModels.hx", lineNumber : 33, className : "world.landmarks.LandmarkModels", methodName : "build"});
+			core_log_Log.write(1,"landmarks","unknown builder " + m.builder);
 		}
 	}
 	static colour(v,d) {
@@ -86905,6 +87315,8 @@ core_RenderFixes.stableShadow = true;
 core_RenderFixes.nearPlane = true;
 core_RenderFixes.mipmaps = true;
 core_RenderFixes.antiAlias = true;
+core_log_Log.minLevel = 0;
+core_log_Log.counts = [0,0,0];
 h2d_Object._hx_skip_constructor = false;
 h2d_Object.tmpPoint = new h2d_col_PointImpl(0.,0.);
 h3d_prim_Primitive._hx_skip_constructor = false;
