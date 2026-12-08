@@ -3984,6 +3984,90 @@ class core_UserData {
 }
 $hxClasses["core.UserData"] = core_UserData;
 core_UserData.__name__ = "core.UserData";
+class core_log_IdBadge {
+	static show(id) {
+		let doc = window.document;
+		let _g = 0;
+		let _g1 = doc.querySelectorAll(".mid");
+		while(_g < _g1.length) {
+			let el = _g1[_g];
+			++_g;
+			let e = el;
+			let code = e.querySelector("code");
+			let btn = e.querySelector("button");
+			if(code == null || btn == null) {
+				continue;
+			}
+			code.textContent = id;
+			e.hidden = false;
+			btn.onclick = function(_) {
+				core_log_IdBadge.copy(id,code,btn);
+			};
+		}
+	}
+	static copy(id,code,btn) {
+		let select = function() {
+			let r = window.document.createRange();
+			r.selectNodeContents(code);
+			let sel = window.getSelection();
+			sel.removeAllRanges();
+			sel.addRange(r);
+			btn.textContent = "Kijelölve – másold ki";
+		};
+		let clip = $global.navigator.clipboard;
+		if(clip == null || clip.writeText == null) {
+			select();
+			return;
+		}
+		let done = function(_) {
+			btn.textContent = "Kimásolva";
+			haxe_Timer.delay(function() {
+				btn.textContent = "Másolás";
+			},2000);
+		};
+		let failed = function(_) {
+			select();
+		};
+		clip.writeText(id).then(done,failed);
+	}
+	static crash(message) {
+		if(core_log_IdBadge.crashShown) {
+			return;
+		}
+		core_log_IdBadge.crashShown = true;
+		let doc = window.document;
+		let panel = doc.getElementById("crash");
+		if(panel == null) {
+			return;
+		}
+		let pre = panel.querySelector("pre");
+		if(pre != null) {
+			pre.textContent = message;
+		}
+		let _g = 0;
+		let _g1 = panel.querySelectorAll("button[data-act]");
+		while(_g < _g1.length) {
+			let b = _g1[_g];
+			++_g;
+			let btn = b;
+			btn.onclick = function(_) {
+				if(btn.getAttribute("data-act") == "reload") {
+					$global.location.reload();
+				} else {
+					panel.style.display = "none";
+				}
+			};
+		}
+		panel.style.display = "flex";
+		core_log_IdBadge.show(core_log_Log.get_machineId());
+		try {
+			doc.exitPointerLock();
+		} catch( _g ) {
+		}
+	}
+}
+$hxClasses["core.log.IdBadge"] = core_log_IdBadge;
+core_log_IdBadge.__name__ = "core.log.IdBadge";
 class core_log_Log {
 	static write(level,tag,msg) {
 		if(level < core_log_Log.minLevel) {
@@ -4007,6 +4091,7 @@ class core_log_Log {
 			core_log_Log.write(0,pos == null ? "trace" : pos.className.split(".").pop(),Std.string(v));
 		};
 		core_log_Log.hookErrors();
+		core_log_IdBadge.show(id);
 		core_log_Log.write(0,"session","start: machine " + id + ", build " + build + ", " + core_log_Log.environment());
 	}
 	static configureUpload(url,from) {
@@ -4055,6 +4140,10 @@ class core_log_Log {
 			let stack = e.error != null && e.error.stack != null ? "\n" + Std.string(e.error.stack) : "";
 			core_log_Log.write(2,"uncaught",Std.string(e.message) + where + stack);
 			core_log_Log.flush();
+			let file = e.filename == null ? "" : e.filename;
+			if(file.indexOf("borzsony.js") >= 0) {
+				core_log_IdBadge.crash(Std.string(e.message) + where);
+			}
 		});
 		w.addEventListener("unhandledrejection",function(e) {
 			core_log_Log.write(2,"uncaught","unhandled promise rejection: " + Std.string(e.reason));
@@ -87365,6 +87454,7 @@ core_RenderFixes.stableShadow = true;
 core_RenderFixes.nearPlane = true;
 core_RenderFixes.mipmaps = true;
 core_RenderFixes.antiAlias = true;
+core_log_IdBadge.crashShown = false;
 core_log_Log.minLevel = 0;
 core_log_Log.counts = [0,0,0];
 h2d_Object._hx_skip_constructor = false;

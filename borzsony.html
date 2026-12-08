@@ -14,14 +14,31 @@
   #credits { position: absolute; bottom: 14px; left: 16px; right: 16px; font-size: 12px; color: #a89c84; }
   #credits a { color: #d8c8a0; }
   #loading-bar { height: 100%; width: 0; background: #c89850; transition: width .15s linear; }
+  /* the machine id the logs are filed under: selectable (one tap selects all) and copyable, for a bug report (core/log/IdBadge) */
+  .mid { font-size: 13px; color: #a89c84; }
+  .mid code { user-select: all; -webkit-user-select: all; color: #ece4d0; background: #2a241c; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+  .mid button { margin-left: 6px; font: 13px system-ui, sans-serif; color: #15120e; background: #c89850; border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  #crash { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(21, 18, 14, .92); z-index: 20; padding: 16px; font: 15px system-ui, sans-serif; color: #ece4d0; }
+  #crash > div { max-width: 560px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+  #crash h2 { margin: 0; font-size: 20px; color: #ffd9a0; }
+  #crash pre { margin: 0; max-height: 30vh; overflow: auto; text-align: left; font-size: 12px; color: #d8c8a0; background: #2a241c; padding: 8px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+  #crash .row button { font: 14px system-ui, sans-serif; border: 0; border-radius: 4px; padding: 6px 14px; margin: 0 4px; cursor: pointer; background: #3a3226; color: #ece4d0; }
 </style>
 </head>
 <body>
 <canvas id="webgl"></canvas>
+<div id="crash"><div>
+  <h2>Hiba történt</h2>
+  <div>A játék hibába futott. A hibanapló elment a fejlesztőnek; ha jelezni szeretnéd, küldd el mellé ezt az azonosítót:</div>
+  <div class="mid"><code></code><button type="button">Másolás</button></div>
+  <pre></pre>
+  <div class="row"><button type="button" data-act="reload">Újratöltés</button><button type="button" data-act="close">Bezárás</button></div>
+</div></div>
 <div id="loading">
   <h1>Wanderer</h1>
   <div id="loading-track"><div id="loading-bar"></div></div>
   <div id="loading-text">Indítás…</div>
+  <div class="mid" hidden>Azonosító hibajelentéshez: <code></code><button type="button">Másolás</button></div>
   <div id="credits">Térkép- és épületadat © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> közreműködők (ODbL) · Contains modified Copernicus Sentinel data 2025 · ESA WorldCover 2021 (CC BY 4.0) · <a href="LICENSES.md" target="_blank" rel="noopener">Források</a><br>Hibák és figyelmeztetések esetén névtelen hibanapló megy a fejlesztőnek (géptípus, böngésző, hibaüzenet; hely nem). Kikapcsolható: Menü → Hibanapló küldése.</div>
 </div>
 <script>
@@ -39,6 +56,6 @@
   if (typeof WebGL2RenderingContext !== "undefined") patch(WebGL2RenderingContext.prototype);
 })();
 </script>
-<script src="borzsony.js?v=d281e69-20261208154752"></script>
+<script src="borzsony.js?v=fdbcde1-20261208155526"></script>
 </body>
 </html>
