@@ -728,6 +728,7 @@ class borzsony_Main extends hxd_App {
 		this.groundNormal = new h3d_VectorImpl(0.,0.,0.);
 		this.hitchSkipped = 0;
 		this.hitchCooldown = 0.;
+		this.bootDrawn = false;
 		this.spots = [];
 		this.infoTimer = 0.;
 		this.searchKeyHeld = false;
@@ -757,309 +758,353 @@ class borzsony_Main extends hxd_App {
 		let initStart = HxOverrides.now() / 1000;
 		let fixOff = new URLSearchParams(window.location.search).get("fixoff");
 		core_RenderFixes.switchOff(fixOff);
-		this.renderer = new core_BlurRenderer();
-		this.s3d.set_renderer(this.renderer);
-		this.input = new core_InputManager();
-		this.settings = core_Settings.load();
-		this.tod = new world_TimeOfDaySystem(this.s3d,this.renderer);
-		this.tod.fogScale = 0.12;
-		this.tod.paused = true;
-		core_SoftKeyboard.show(false);
-		this.terrain = new world_RegionTerrain(this.s3d,this.tod,"borzsony");
-		this.water = new world_ForestWaterSystem(this.s3d,this.tod,this.terrain);
-		this.rail = new world_ForestRailwaySystem(this.s3d,this.tod,this.terrain);
-		this.world = new physics_CollisionWorld(16);
-		this.terrain.registerCollision(this.world);
-		let raws = world_buildings_BuildingFile.load("res/terrain",this.terrain.data.name);
-		this.buildingSet = new world_buildings_BuildingSet(raws,this.terrain.scaleH);
-		this.buildingSet.settle(($_=this.terrain,$bind($_,$_.getHeightAt)));
-		let mpath = "res/terrain/" + this.terrain.data.name + "_landmark_models.json";
-		let mtext = core_Assets.exists(mpath) ? core_Assets.text(mpath) : null;
-		this.landmarkSet = new world_landmarks_LandmarkModelSet(mtext,this.terrain.data.vectors(),this.buildingSet,this.terrain.scaleH);
-		this.pop = new world_BorzsonyPopulator(this.s3d,this.tod,this.terrain,this.world,this.rail.stationSpots,this.buildingSet,this.landmarkSet);
-		this.roads = new world_RegionRoads(this.s3d,this.tod,this.terrain);
-		this.grass = new world_RegionGrass(this.s3d,this.tod,this.terrain,this.pop.mask,this.pop.forestMap);
-		this.grass.set_density(this.settings.grassDensity);
-		this.props = new world_RegionProps(this.s3d,this.tod,this.terrain,this.world,this.pop.forestMap,this.pop.roads,this.buildingSet);
-		this.buildings = new world_buildings_RegionBuildings(this.s3d,this.tod,this.terrain,this.world,this.buildingSet,this.pop.roads);
-		this.landmarks = new world_landmarks_RegionLandmarks(this.s3d,this.tod,this.buildings.atlas,this.world,this.landmarkSet,($_=this.terrain,$bind($_,$_.getHeightAt)));
-		this.streets = world_streets_StreetModel.fromVectors(this.terrain.data.vectors());
+		this.bootScreen = new ui_BootScreen(this.s2d);
 		let _gthis = this;
-		this.signModel = new world_streets_StreetSignModel(this.streets,world_streets_StreetModel.roadPolylines(this.terrain.data.vectors()),function(w) {
-			return w + 1.25 / _gthis.terrain.scaleH;
-		});
-		this.signClear = function(x,y) {
-			if(!_gthis.pop.roads.isOn(x,y) && !_gthis.buildingSet.blocked(x,y,0.5)) {
-				return _gthis.landmarkSet.at(x,y,0.5) == null;
-			} else {
-				return false;
-			}
-		};
-		this.signs = new world_streets_RegionStreetSigns(this.s3d,this.tod,this.terrain,this.signModel,this.streets,this.signClear);
-		this.streetHud = new world_streets_StreetHudModel(this.streets);
-		this.terrain.setSurfaceLayer("roads",false);
-		this.terrain.setSurfaceLayer("trails",false);
-		let v = this.terrain.data.vectors();
-		let _g = 0;
-		let _g1 = v.settlements;
-		while(_g < _g1.length) {
-			let s = _g1[_g];
-			++_g;
-			this.spots.push({ key : s.name, x : s.x * this.terrain.scaleH, y : s.y * this.terrain.scaleH});
-		}
-		let _g2 = 0;
-		let _g3 = v.landmarks;
-		while(_g2 < _g3.length) {
-			let l = _g3[_g2];
-			++_g2;
-			if(l.type == "peak" && l.name == "Csóványos") {
-				this.spots.push({ key : l.name, x : l.x * this.terrain.scaleH, y : l.y * this.terrain.scaleH});
-			}
-		}
-		let start = this.spot("Királyrét");
-		if(start == null) {
-			start = [this.terrain.worldWidth * 0.5,this.terrain.worldDepth * 0.5];
-		}
-		this.player = new player_FirstPersonController(this.s3d.camera,this.input,this.world,start[0] - 40,start[1] - 40,this.terrain.getHeightAt(start[0] - 40,start[1] - 40) + 1.5,Math.atan2(40,40));
-		this.player.sensitivityScale = this.settings.mouseSensitivity;
-		this.s3d.camera.zFar = this.terrain.drawDistance + 400;
-		this.terrain.prime(start[0] - 40,start[1] - 40);
-		this.primeAll(start[0] - 40,start[1] - 40);
-		this.player.setRightHanded(true);
-		this.s3d.camera.zNear = core_RenderFixes.nearPlane ? 0.2 : 0.05;
-		this.bird = new player_BirdFlight(this.s3d.camera,this.terrain);
-		this.bird.hand = -1;
-		this.bird.onLanded = function(x,y,yaw,pitch) {
-			_gthis.placeOnGround(x,y);
-			_gthis.player.setLook(yaw,pitch);
-		};
-		this.arc = new player_TeleportArc(this.s3d.camera,this.terrain);
-		this.placeOnGround(start[0] - 40,start[1] - 40);
-		this.player.setLook(Math.atan2(40,40),0);
-		this.uiLayers = new ui_UiLayers(this.s2d);
-		if(core_Platform.get_touch()) {
-			this.touch = this.uiLayers.adopt(1,function() {
-				return new ui_TouchControls(_gthis.s2d,_gthis.input);
+		this.boot = new core_BootSequence([{ label : "Domborzat, víz, vasút", run : function() {
+			_gthis.renderer = new core_BlurRenderer();
+			_gthis.s3d.set_renderer(_gthis.renderer);
+			_gthis.input = new core_InputManager();
+			_gthis.settings = core_Settings.load();
+			_gthis.tod = new world_TimeOfDaySystem(_gthis.s3d,_gthis.renderer);
+			_gthis.tod.fogScale = 0.12;
+			_gthis.tod.paused = true;
+			core_SoftKeyboard.show(false);
+			_gthis.terrain = new world_RegionTerrain(_gthis.s3d,_gthis.tod,"borzsony");
+			_gthis.water = new world_ForestWaterSystem(_gthis.s3d,_gthis.tod,_gthis.terrain);
+			_gthis.rail = new world_ForestRailwaySystem(_gthis.s3d,_gthis.tod,_gthis.terrain);
+			_gthis.world = new physics_CollisionWorld(16);
+			_gthis.terrain.registerCollision(_gthis.world);
+		}},{ label : "Épületek", run : function() {
+			let raws = world_buildings_BuildingFile.load("res/terrain",_gthis.terrain.data.name);
+			_gthis.buildingSet = new world_buildings_BuildingSet(raws,_gthis.terrain.scaleH);
+			_gthis.buildingSet.settle(($_=_gthis.terrain,$bind($_,$_.getHeightAt)));
+		}},{ label : "Nevezetességek, erdő", run : function() {
+			let mpath = "res/terrain/" + _gthis.terrain.data.name + "_landmark_models.json";
+			let mtext = core_Assets.exists(mpath) ? core_Assets.text(mpath) : null;
+			let tmp = _gthis.terrain.data.vectors();
+			_gthis.landmarkSet = new world_landmarks_LandmarkModelSet(mtext,tmp,_gthis.buildingSet,_gthis.terrain.scaleH);
+			_gthis.pop = new world_BorzsonyPopulator(_gthis.s3d,_gthis.tod,_gthis.terrain,_gthis.world,_gthis.rail.stationSpots,_gthis.buildingSet,_gthis.landmarkSet);
+		}},{ label : "Utak, fű, tereptárgyak", run : function() {
+			_gthis.roads = new world_RegionRoads(_gthis.s3d,_gthis.tod,_gthis.terrain);
+			_gthis.grass = new world_RegionGrass(_gthis.s3d,_gthis.tod,_gthis.terrain,_gthis.pop.mask,_gthis.pop.forestMap);
+			_gthis.grass.set_density(_gthis.settings.grassDensity);
+			_gthis.props = new world_RegionProps(_gthis.s3d,_gthis.tod,_gthis.terrain,_gthis.world,_gthis.pop.forestMap,_gthis.pop.roads,_gthis.buildingSet);
+			_gthis.buildings = new world_buildings_RegionBuildings(_gthis.s3d,_gthis.tod,_gthis.terrain,_gthis.world,_gthis.buildingSet,_gthis.pop.roads);
+			_gthis.landmarks = new world_landmarks_RegionLandmarks(_gthis.s3d,_gthis.tod,_gthis.buildings.atlas,_gthis.world,_gthis.landmarkSet,($_=_gthis.terrain,$bind($_,$_.getHeightAt)));
+		}},{ label : "Utcanevek", run : function() {
+			let tmp = _gthis.terrain.data.vectors();
+			_gthis.streets = world_streets_StreetModel.fromVectors(tmp);
+			let _gthis1 = _gthis.streets;
+			let tmp1 = world_streets_StreetModel.roadPolylines(_gthis.terrain.data.vectors());
+			_gthis.signModel = new world_streets_StreetSignModel(_gthis1,tmp1,function(w) {
+				return w + 1.25 / _gthis.terrain.scaleH;
 			});
-			this.touch.onMenu = function() {
-				_gthis.input.unlock();
-			};
-		}
-		this.viewX = this.player.eyeX;
-		this.viewY = this.player.eyeY;
-		this.sensors = new core_DeviceSensors();
-		this.geo = new world_GeoFrame(this.terrain.data);
-		this.gyro = new player_GyroView();
-		this.sensors.onQuaternion = function(x,y,z,w) {
-			_gthis.gyro.setMeasured(x,y,z,w);
-		};
-		this.sensors.onEuler = function(a,b,g) {
-			_gthis.gyro.setFromEuler(a,b,g);
-		};
-		this.follower = new player_GpsFollower(this.sensors,this.geo,this.terrain,this.player,this.bird);
-		this.follower.onJump = function(x,y) {
-			if(_gthis.bird.state != 0) {
-				_gthis.terrain.prime(x,y,6);
-				_gthis.primeAll(x,y);
-			} else {
-				_gthis.placeOnGround(x,y);
-			}
-		};
-		this.poiInfo = new ui_PoiInfo(this.terrain.data);
-		this.overlay = this.uiLayers.adopt(0,function() {
-			return new ui_LandmarkOverlay(_gthis.s2d,_gthis.s3d.camera,_gthis.terrain,_gthis.settings,_gthis.poiInfo);
-		});
-		this.overlay.liftOver(function(x,y) {
-			let t = _gthis.landmarkSet.topAt(x,y);
-			if(isNaN(t)) {
-				return _gthis.buildingSet.roofTop(x,y);
-			} else {
-				return _gthis.terrain.getHeightAt(x,y) + t;
-			}
-		});
-		this.binoc = this.uiLayers.adopt(0,function() {
-			return new player_BinocularsSystem(_gthis.s2d,_gthis.s3d.camera,_gthis.player,_gthis.terrain,_gthis.overlay,_gthis.settings);
-		});
-		this.setupLayers();
-		this.menu = this.uiLayers.adopt(4,function() {
-			return new ui_SettingsMenu(_gthis.s2d,_gthis.settings,_gthis.layers);
-		});
-		this.menu.onResume = function() {
-			_gthis.input.lock();
-		};
-		this.menu.onQuit = function() {
-			core_log_Log.write(0,"session","quit: " + core_log_Log.counts[2] + " errors, " + core_log_Log.counts[1] + " warnings");
-			core_log_Log.flush();
-			hxd_System.exit();
-		};
-		this.streetHudView = this.uiLayers.adopt(1,function() {
-			return new ui_StreetHudView(_gthis.s2d);
-		});
-		this.help = this.uiLayers.adopt(1,function() {
-			return new ui_HelpOverlay(_gthis.s2d);
-		});
-		if(!core_Platform.get_touch()) {
-			let barModel = new ui_bar_ActionBarModel();
-			let barView = this.uiLayers.adopt(1,function() {
-				return new ui_bar_ActionBarView(_gthis.s2d,barModel);
-			});
-			this.bar = new ui_bar_ActionBarController(barModel,barView,this.input);
-			this.bar.onMenu = function() {
-				_gthis.input.unlock();
-			};
-		}
-		this.debugLine = window.location.search.indexOf("debug=1") >= 0;
-		this.mapLayer = new h2d_Object();
-		this.uiLayers.s2d.add(this.mapLayer,2);
-		this.search = this.uiLayers.adopt(3,function() {
-			return new ui_PoiSearchPanel(_gthis.s2d,new ui_PoiSearchIndex(_gthis.overlay.markers.concat(_gthis.streetMarkers()),function(id) {
-				let i = borzsony_Main.streetIndex(id);
-				if(i >= 0) {
-					return _gthis.streets.chains[i].alt;
+			_gthis.signClear = function(x,y) {
+				if(!_gthis.pop.roads.isOn(x,y) && !_gthis.buildingSet.blocked(x,y,0.5)) {
+					return _gthis.landmarkSet.at(x,y,0.5) == null;
 				} else {
-					return _gthis.poiInfo.alt(id);
-				}
-			},function(m) {
-				if(m.kind == 8) {
-					return "(" + _gthis.streets.chains[borzsony_Main.streetIndex(m.id)].settlement + ")";
-				} else {
-					return null;
-				}
-			}),($_=_gthis.overlay,$bind($_,$_.kindVisible)),_gthis.terrain.scaleH);
-		});
-		this.search.onInfo = function(m) {
-			_gthis.openInfo(m);
-		};
-		this.search.onTeleport = function(m) {
-			if(_gthis.topMap != null && _gthis.topMap.isOpen) {
-				_gthis.topMap.close();
-			}
-			_gthis.goToMarker(m);
-		};
-		this.search.onClose = function() {
-			_gthis.searchKeyHeld = true;
-			if(!(_gthis.topMap != null && _gthis.topMap.isOpen)) {
-				_gthis.input.lock();
-			}
-		};
-		this.search.onLocate = function(m) {
-			if(_gthis.topMap != null && _gthis.topMap.isOpen) {
-				if(m.kind == 8) {
-					_gthis.topMap.focusStreet(borzsony_Main.streetIndex(m.id));
-				} else {
-					_gthis.topMap.focus(m);
-				}
-			}
-		};
-		this.panel = this.uiLayers.adopt(3,function() {
-			return new ui_PoiInfoPanel(_gthis.s2d,_gthis.poiInfo,_gthis.terrain.scaleH);
-		});
-		this.panel.onClose = function() {
-			_gthis.search.setActive(true);
-		};
-		this.gpsPanel = this.uiLayers.adopt(3,function() {
-			return new ui_GpsPanel(_gthis.s2d);
-		});
-		this.gpsPanel.onStart = function() {
-			_gthis.outsideDismissed = true;
-			_gthis.goTo("Királyrét");
-		};
-		this.myMarker = this.uiLayers.adopt(0,function() {
-			return new ui_MyPositionMarker(_gthis.s2d);
-		});
-		this.search.onPick = function(m) {
-			_gthis.search.calibrating = false;
-			_gthis.calTarget = m;
-		};
-		if(this.touch != null) {
-			this.touch.onSpecial = function(id) {
-				switch(id) {
-				case 1:
-					_gthis.follower.resume();
-					break;
-				case 2:
-					_gthis.finishCalibration();
-					break;
-				case 3:
-					_gthis.calTarget = null;
-					break;
-				default:
+					return false;
 				}
 			};
-		}
-		this.menu.onGps = function(on) {
-			_gthis.follower.reset();
-			_gthis.outsideDismissed = false;
-			_gthis.fakeHeadingDone = false;
-			if(on) {
-				_gthis.sensors.startGps();
-			} else {
-				_gthis.sensors.stopGps();
+			_gthis.signs = new world_streets_RegionStreetSigns(_gthis.s3d,_gthis.tod,_gthis.terrain,_gthis.signModel,_gthis.streets,_gthis.signClear);
+			_gthis.streetHud = new world_streets_StreetHudModel(_gthis.streets);
+			_gthis.terrain.setSurfaceLayer("roads",false);
+			_gthis.terrain.setSurfaceLayer("trails",false);
+		}},{ label : "Kezdőhely és környéke", run : function() {
+			let v = _gthis.terrain.data.vectors();
+			let _g = 0;
+			let _g1 = v.settlements;
+			while(_g < _g1.length) {
+				let s = _g1[_g];
+				++_g;
+				_gthis.spots.push({ key : s.name, x : s.x * _gthis.terrain.scaleH, y : s.y * _gthis.terrain.scaleH});
 			}
-		};
-		this.menu.onGyro = function(on) {
-			if(on) {
-				_gthis.startGyro();
-			} else {
-				_gthis.sensors.stopOrientation();
-			}
-		};
-		this.menu.onCalibrate = $bind(this,this.startCalibration);
-		this.menu.onMap = $bind(this,this.openMap);
-		if(this.sensors.simGps) {
-			this.sensors.startGps();
-		}
-		if(this.sensors.simOrient) {
-			this.sensors.startOrientation();
-		}
-		this.sensorsPending = !this.sensors.simGps && !this.sensors.simOrient && (this.settings.gpsOn || this.settings.gyroOn);
-		if(this.sensorsPending) {
-			hxd_Window.getInstance().addEventTarget(function(e) {
-				if(_gthis.sensorsPending && (e.kind == hxd_EventKind.EPush || e.kind == hxd_EventKind.EKeyDown)) {
-					_gthis.sensorsPending = false;
-					if(_gthis.settings.gpsOn) {
-						_gthis.sensors.startGps();
-					}
-					if(_gthis.settings.gyroOn) {
-						_gthis.startGyro();
-					}
+			let _g2 = 0;
+			let _g3 = v.landmarks;
+			while(_g2 < _g3.length) {
+				let l = _g3[_g2];
+				++_g2;
+				if(l.type == "peak" && l.name == "Csóványos") {
+					_gthis.spots.push({ key : l.name, x : l.x * _gthis.terrain.scaleH, y : l.y * _gthis.terrain.scaleH});
 				}
-			});
-		}
-		this.overlay.onPick = function(m) {
-			_gthis.goToMarker(m);
-			_gthis.setClickMode(ui_ClickMode.None);
-		};
-		this.overlay.onInfo = function(m) {
-			_gthis.openInfo(m);
-		};
-		this.overlay.tapInfo = core_Platform.get_touch();
-		this.panel.onTeleport = function(m) {
-			if(_gthis.topMap != null && _gthis.topMap.isOpen) {
-				_gthis.topMap.close();
 			}
-			_gthis.goToMarker(m);
-			_gthis.setClickMode(ui_ClickMode.None);
-		};
-		this.menu.onSettingsChanged = function() {
+			let start = _gthis.spot("Királyrét");
+			if(start == null) {
+				start = [_gthis.terrain.worldWidth * 0.5,_gthis.terrain.worldDepth * 0.5];
+			}
+			let _gthis1 = _gthis.s3d.camera;
+			let _gthis2 = _gthis.input;
+			let _gthis3 = _gthis.world;
+			let tmp = start[0] - 40;
+			let tmp1 = start[1] - 40;
+			let tmp2 = _gthis.terrain.getHeightAt(start[0] - 40,start[1] - 40) + 1.5;
+			_gthis.player = new player_FirstPersonController(_gthis1,_gthis2,_gthis3,tmp,tmp1,tmp2,Math.atan2(40,40));
 			_gthis.player.sensitivityScale = _gthis.settings.mouseSensitivity;
+			_gthis.s3d.camera.zFar = _gthis.terrain.drawDistance + 400;
+			_gthis.terrain.prime(start[0] - 40,start[1] - 40);
+			_gthis.primeAll(start[0] - 40,start[1] - 40);
+			_gthis.player.setRightHanded(true);
+			_gthis.s3d.camera.zNear = core_RenderFixes.nearPlane ? 0.2 : 0.05;
+			_gthis.bird = new player_BirdFlight(_gthis.s3d.camera,_gthis.terrain);
+			_gthis.bird.hand = -1;
+			_gthis.bird.onLanded = function(x,y,yaw,pitch) {
+				_gthis.placeOnGround(x,y);
+				_gthis.player.setLook(yaw,pitch);
+			};
+			_gthis.arc = new player_TeleportArc(_gthis.s3d.camera,_gthis.terrain);
+			_gthis.placeOnGround(start[0] - 40,start[1] - 40);
+			_gthis.player.setLook(Math.atan2(40,40),0);
+		}},{ label : "Kezelőfelület", run : function() {
+			_gthis.uiLayers = new ui_UiLayers(_gthis.s2d);
+			if(core_Platform.get_touch()) {
+				_gthis.touch = _gthis.uiLayers.adopt(1,function() {
+					return new ui_TouchControls(_gthis.s2d,_gthis.input);
+				});
+				_gthis.touch.onMenu = function() {
+					_gthis.input.unlock();
+				};
+			}
+			_gthis.viewX = _gthis.player.eyeX;
+			_gthis.viewY = _gthis.player.eyeY;
+			_gthis.sensors = new core_DeviceSensors();
+			_gthis.geo = new world_GeoFrame(_gthis.terrain.data);
+			_gthis.gyro = new player_GyroView();
+			_gthis.sensors.onQuaternion = function(x,y,z,w) {
+				_gthis.gyro.setMeasured(x,y,z,w);
+			};
+			_gthis.sensors.onEuler = function(a,b,g) {
+				_gthis.gyro.setFromEuler(a,b,g);
+			};
+			_gthis.follower = new player_GpsFollower(_gthis.sensors,_gthis.geo,_gthis.terrain,_gthis.player,_gthis.bird);
+			_gthis.follower.onJump = function(x,y) {
+				if(_gthis.bird.state != 0) {
+					_gthis.terrain.prime(x,y,6);
+					_gthis.primeAll(x,y);
+				} else {
+					_gthis.placeOnGround(x,y);
+				}
+			};
+			_gthis.poiInfo = new ui_PoiInfo(_gthis.terrain.data);
+			_gthis.overlay = _gthis.uiLayers.adopt(0,function() {
+				return new ui_LandmarkOverlay(_gthis.s2d,_gthis.s3d.camera,_gthis.terrain,_gthis.settings,_gthis.poiInfo);
+			});
+			_gthis.overlay.liftOver(function(x,y) {
+				let t = _gthis.landmarkSet.topAt(x,y);
+				if(isNaN(t)) {
+					return _gthis.buildingSet.roofTop(x,y);
+				} else {
+					return _gthis.terrain.getHeightAt(x,y) + t;
+				}
+			});
+			_gthis.binoc = _gthis.uiLayers.adopt(0,function() {
+				return new player_BinocularsSystem(_gthis.s2d,_gthis.s3d.camera,_gthis.player,_gthis.terrain,_gthis.overlay,_gthis.settings);
+			});
+			_gthis.setupLayers();
+			_gthis.menu = _gthis.uiLayers.adopt(4,function() {
+				return new ui_SettingsMenu(_gthis.s2d,_gthis.settings,_gthis.layers);
+			});
+			_gthis.menu.onResume = function() {
+				_gthis.input.lock();
+			};
+			_gthis.menu.onQuit = function() {
+				core_log_Log.write(0,"session","quit: " + core_log_Log.counts[2] + " errors, " + core_log_Log.counts[1] + " warnings");
+				core_log_Log.flush();
+				hxd_System.exit();
+			};
+			_gthis.streetHudView = _gthis.uiLayers.adopt(1,function() {
+				return new ui_StreetHudView(_gthis.s2d);
+			});
+			_gthis.help = _gthis.uiLayers.adopt(1,function() {
+				return new ui_HelpOverlay(_gthis.s2d);
+			});
+			if(!core_Platform.get_touch()) {
+				let barModel = new ui_bar_ActionBarModel();
+				let barView = _gthis.uiLayers.adopt(1,function() {
+					return new ui_bar_ActionBarView(_gthis.s2d,barModel);
+				});
+				_gthis.bar = new ui_bar_ActionBarController(barModel,barView,_gthis.input);
+				_gthis.bar.onMenu = function() {
+					_gthis.input.unlock();
+				};
+			}
+			let tmp = window.location.search.indexOf("debug=1");
+			_gthis.debugLine = tmp >= 0;
+			_gthis.mapLayer = new h2d_Object();
+			_gthis.uiLayers.s2d.add(_gthis.mapLayer,2);
+			_gthis.search = _gthis.uiLayers.adopt(3,function() {
+				return new ui_PoiSearchPanel(_gthis.s2d,new ui_PoiSearchIndex(_gthis.overlay.markers.concat(_gthis.streetMarkers()),function(id) {
+					let i = borzsony_Main.streetIndex(id);
+					if(i >= 0) {
+						return _gthis.streets.chains[i].alt;
+					} else {
+						return _gthis.poiInfo.alt(id);
+					}
+				},function(m) {
+					if(m.kind == 8) {
+						return "(" + _gthis.streets.chains[borzsony_Main.streetIndex(m.id)].settlement + ")";
+					} else {
+						return null;
+					}
+				}),($_=_gthis.overlay,$bind($_,$_.kindVisible)),_gthis.terrain.scaleH);
+			});
+			_gthis.search.onInfo = function(m) {
+				_gthis.openInfo(m);
+			};
+			_gthis.search.onTeleport = function(m) {
+				if(_gthis.topMap != null && _gthis.topMap.isOpen) {
+					_gthis.topMap.close();
+				}
+				_gthis.goToMarker(m);
+			};
+			_gthis.search.onClose = function() {
+				_gthis.searchKeyHeld = true;
+				if(!(_gthis.topMap != null && _gthis.topMap.isOpen)) {
+					_gthis.input.lock();
+				}
+			};
+			_gthis.search.onLocate = function(m) {
+				if(_gthis.topMap != null && _gthis.topMap.isOpen) {
+					if(m.kind == 8) {
+						_gthis.topMap.focusStreet(borzsony_Main.streetIndex(m.id));
+					} else {
+						_gthis.topMap.focus(m);
+					}
+				}
+			};
+			_gthis.panel = _gthis.uiLayers.adopt(3,function() {
+				return new ui_PoiInfoPanel(_gthis.s2d,_gthis.poiInfo,_gthis.terrain.scaleH);
+			});
+			_gthis.panel.onClose = function() {
+				_gthis.search.setActive(true);
+			};
+			_gthis.gpsPanel = _gthis.uiLayers.adopt(3,function() {
+				return new ui_GpsPanel(_gthis.s2d);
+			});
+			_gthis.gpsPanel.onStart = function() {
+				_gthis.outsideDismissed = true;
+				_gthis.goTo("Királyrét");
+			};
+			_gthis.myMarker = _gthis.uiLayers.adopt(0,function() {
+				return new ui_MyPositionMarker(_gthis.s2d);
+			});
+			_gthis.search.onPick = function(m) {
+				_gthis.search.calibrating = false;
+				_gthis.calTarget = m;
+			};
+			if(_gthis.touch != null) {
+				_gthis.touch.onSpecial = function(id) {
+					switch(id) {
+					case 1:
+						_gthis.follower.resume();
+						break;
+					case 2:
+						_gthis.finishCalibration();
+						break;
+					case 3:
+						_gthis.calTarget = null;
+						break;
+					default:
+					}
+				};
+			}
+			_gthis.menu.onGps = function(on) {
+				_gthis.follower.reset();
+				_gthis.outsideDismissed = false;
+				_gthis.fakeHeadingDone = false;
+				if(on) {
+					_gthis.sensors.startGps();
+				} else {
+					_gthis.sensors.stopGps();
+				}
+			};
+			_gthis.menu.onGyro = function(on) {
+				if(on) {
+					_gthis.startGyro();
+				} else {
+					_gthis.sensors.stopOrientation();
+				}
+			};
+			_gthis.menu.onCalibrate = $bind(_gthis,_gthis.startCalibration);
+			_gthis.menu.onMap = $bind(_gthis,_gthis.openMap);
+			if(_gthis.sensors.simGps) {
+				_gthis.sensors.startGps();
+			}
+			if(_gthis.sensors.simOrient) {
+				_gthis.sensors.startOrientation();
+			}
+			_gthis.sensorsPending = !_gthis.sensors.simGps && !_gthis.sensors.simOrient && (_gthis.settings.gpsOn || _gthis.settings.gyroOn);
+			if(_gthis.sensorsPending) {
+				hxd_Window.getInstance().addEventTarget(function(e) {
+					if(_gthis.sensorsPending && (e.kind == hxd_EventKind.EPush || e.kind == hxd_EventKind.EKeyDown)) {
+						_gthis.sensorsPending = false;
+						if(_gthis.settings.gpsOn) {
+							_gthis.sensors.startGps();
+						}
+						if(_gthis.settings.gyroOn) {
+							_gthis.startGyro();
+						}
+					}
+				});
+			}
+			_gthis.overlay.onPick = function(m) {
+				_gthis.goToMarker(m);
+				_gthis.setClickMode(ui_ClickMode.None);
+			};
+			_gthis.overlay.onInfo = function(m) {
+				_gthis.openInfo(m);
+			};
+			_gthis.overlay.tapInfo = core_Platform.get_touch();
+			_gthis.panel.onTeleport = function(m) {
+				if(_gthis.topMap != null && _gthis.topMap.isOpen) {
+					_gthis.topMap.close();
+				}
+				_gthis.goToMarker(m);
+				_gthis.setClickMode(ui_ClickMode.None);
+			};
+			_gthis.menu.onSettingsChanged = function() {
+				_gthis.player.sensitivityScale = _gthis.settings.mouseSensitivity;
+				_gthis.applyQuality();
+			};
 			_gthis.applyQuality();
-		};
-		this.applyQuality();
-		this.info = new h2d_Text(ui_UiFont.sized(15));
-		this.uiLayers.s2d.add(this.info,1);
-		let _this = this.info;
-		_this.posChanged = true;
-		_this.x = 8;
-		_this.posChanged = true;
-		_this.y = 8;
-		this.info.set_textColor(16777215);
-		this.info.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.8};
-		let win = hxd_Window.getInstance();
-		win.addResizeEvent(function() {
-			core_log_Log.write(0,"ui","resize " + win.get_width() + "x" + win.get_height() + " px (scene " + _gthis.s2d.width + "x" + _gthis.s2d.height + ")");
-		});
-		core_log_Log.write(0,"session","world ready in " + Math.round((HxOverrides.now() / 1000 - initStart) * 10) / 10 + " s: " + this.streets.chains.length + " street chains, " + ("quality " + this.settings.quality + ", touch " + Std.string(core_Platform.get_touch()) + ", bar " + Std.string(this.bar != null) + ", start " + (this.player.eyeX | 0) + "," + (this.player.eyeY | 0)));
+		}},{ label : "Kész", run : function() {
+			let tmp = ui_UiFont.sized(15);
+			_gthis.info = new h2d_Text(tmp);
+			_gthis.uiLayers.s2d.add(_gthis.info,1);
+			let _this = _gthis.info;
+			_this.posChanged = true;
+			_this.x = 8;
+			_this.posChanged = true;
+			_this.y = 8;
+			_gthis.info.set_textColor(16777215);
+			_gthis.info.dropShadow = { dx : 1, dy : 1, color : 0, alpha : 0.8};
+			let win = hxd_Window.getInstance();
+			win.addResizeEvent(function() {
+				core_log_Log.write(0,"ui","resize " + win.get_width() + "x" + win.get_height() + " px (scene " + _gthis.s2d.width + "x" + _gthis.s2d.height + ")");
+			});
+			core_log_Log.write(0,"session","world ready in " + Math.round((HxOverrides.now() / 1000 - initStart) * 10) / 10 + " s: " + _gthis.streets.chains.length + " street chains, " + ("quality " + _gthis.settings.quality + ", touch " + Std.string(core_Platform.get_touch()) + ", bar " + Std.string(_gthis.bar != null) + ", start " + (_gthis.player.eyeX | 0) + "," + (_gthis.player.eyeY | 0)));
+			_gthis.bootScreen.dispose();
+		}}]);
+		this.bootScreen.show(this.boot.get_label(),this.boot.get_progress(),this.boot.index,this.boot.steps.length);
+	}
+	bootStep() {
+		if(this.boot == null) {
+			return false;
+		}
+		if(!this.bootDrawn) {
+			return true;
+		}
+		this.bootDrawn = false;
+		let label = this.boot.get_label();
+		this.boot.runNext();
+		core_log_Log.write(0,"boot","" + label + ": " + this.boot.timings[this.boot.timings.length - 1] + " ms");
+		let _this = this.boot;
+		if(_this.index >= _this.steps.length) {
+			this.boot = null;
+			this.hitchCooldown = 2;
+		} else {
+			this.bootScreen.show(this.boot.get_label(),this.boot.get_progress(),this.boot.index,this.boot.steps.length);
+		}
+		return this.boot != null;
 	}
 	hitchCheck(dt) {
 		this.hitchCooldown -= dt;
@@ -1350,6 +1395,11 @@ class borzsony_Main extends hxd_App {
 		}
 	}
 	render(e) {
+		if(this.boot != null) {
+			this.s2d.render(e);
+			this.bootDrawn = true;
+			return;
+		}
 		if(this.fxBench >= 0) {
 			this.fxBenchFrame(e);
 			return;
@@ -1653,6 +1703,9 @@ class borzsony_Main extends hxd_App {
 		this.player.setLook(Math.atan2(45,45),0.05);
 	}
 	update(dt) {
+		if(this.bootStep()) {
+			return;
+		}
 		this.hitchCheck(dt);
 		if(this.searchKeyHeld && !hxd_Key.isDown(76) && !this.padUpHeld()) {
 			this.searchKeyHeld = false;
@@ -1988,18 +2041,29 @@ class borzsony_Main extends hxd_App {
 			}
 		};
 		let t0 = HxOverrides.now() / 1000;
-		core_Assets.preload(function(f,name) {
-			status("Adatok letöltése… " + Math.round(f * 100) + "%",f);
-		},function() {
-			core_log_Log.write(0,"assets","downloaded in " + Math.round((HxOverrides.now() / 1000 - t0) * 10) / 10 + " s");
-			status("Világ felépítése…",1);
-			haxe_Timer.delay(function() {
-				new borzsony_Main();
-			},60);
-		},function(msg) {
+		let failed = function(msg) {
 			core_log_Log.write(2,"assets",msg);
 			status(msg);
-		});
+		};
+		core_Assets.loadManifest(function(m) {
+			let gl = new core_WebGLProbe().run();
+			if(gl.version == 0) {
+				core_log_Log.write(2,"webgl","no WebGL context: " + gl.reason);
+				core_log_Log.flush();
+				core_log_IdBadge.noWebGL(gl.reason);
+				return;
+			}
+			core_log_Log.write(0,"webgl","WebGL" + gl.version + ", GPU " + gl.renderer);
+			core_Assets.fetchFiles(m,function(f,name) {
+				status("Adatok letöltése… " + Math.round(f * 100) + "%",f);
+			},function() {
+				core_log_Log.write(0,"assets","downloaded in " + Math.round((HxOverrides.now() / 1000 - t0) * 10) / 10 + " s");
+				status("Világ felépítése…",1);
+				haxe_Timer.delay(function() {
+					new borzsony_Main();
+				},60);
+			},failed);
+		},failed);
 	}
 }
 $hxClasses["borzsony.Main"] = borzsony_Main;
@@ -2028,7 +2092,7 @@ class core_Assets {
 	static text(path) {
 		return core_Assets.bytes(path).toString();
 	}
-	static preload(onProgress,onDone,onError) {
+	static loadManifest(onReady,onError) {
 		let req = new XMLHttpRequest();
 		req.open("GET","manifest.json?t=" + new Date().getTime());
 		req.onerror = function(_) {
@@ -2042,16 +2106,19 @@ class core_Assets {
 			} catch( _g ) {
 				m = null;
 			}
-			let list = m == null ? null : m.files;
-			if(list == null) {
+			if(m == null || m.files == null) {
 				onError("Hibás fájllista.");
 				return;
 			}
 			core_log_Log.configureUpload(m.log,m.logLevel == "info" ? 0 : 1);
-			let version = m.version;
-			core_Assets.fetchAll(list,version == null ? "" : "?v=" + encodeURIComponent(version),onProgress,onDone,onError);
+			onReady(m);
 		};
 		req.send();
+	}
+	static fetchFiles(m,onProgress,onDone,onError) {
+		let list = m.files;
+		let version = m.version;
+		core_Assets.fetchAll(list,version == null ? "" : "?v=" + encodeURIComponent(version),onProgress,onDone,onError);
 	}
 	static fetchAll(list,query,onProgress,onDone,onError) {
 		let total = 0.;
@@ -3001,6 +3068,43 @@ core_BlurRenderer.__name__ = "core.BlurRenderer";
 core_BlurRenderer.__super__ = h3d_scene_fwd_Renderer;
 Object.assign(core_BlurRenderer.prototype, {
 	__class__: core_BlurRenderer
+});
+class core_BootSequence {
+	constructor(steps) {
+		this.timings = [];
+		this.index = 0;
+		this.steps = steps;
+	}
+	get_label() {
+		if(this.index >= this.steps.length) {
+			return "";
+		} else {
+			return this.steps[this.index].label;
+		}
+	}
+	get_progress() {
+		if(this.steps.length == 0) {
+			return 1;
+		} else {
+			return this.index / this.steps.length;
+		}
+	}
+	runNext() {
+		if(this.index >= this.steps.length) {
+			return "";
+		}
+		let s = this.steps[this.index];
+		let t0 = HxOverrides.now() / 1000;
+		s.run();
+		this.timings.push((HxOverrides.now() / 1000 - t0) * 1000 | 0);
+		this.index++;
+		return s.label;
+	}
+}
+$hxClasses["core.BootSequence"] = core_BootSequence;
+core_BootSequence.__name__ = "core.BootSequence";
+Object.assign(core_BootSequence.prototype, {
+	__class__: core_BootSequence
 });
 class core_Clipboard {
 	static copy(text,done) {
@@ -3984,6 +4088,74 @@ class core_UserData {
 }
 $hxClasses["core.UserData"] = core_UserData;
 core_UserData.__name__ = "core.UserData";
+class core_WebGLProbe {
+	constructor() {
+		this.reason = "";
+		this.renderer = "";
+		this.version = 0;
+	}
+	run() {
+		let w = window;
+		if(w.location.search.indexOf("nogl=1") >= 0) {
+			this.reason = "forced by ?nogl=1";
+			return this;
+		}
+		let messages = [];
+		let _g = 0;
+		let _g1 = ["webgl2","webgl"];
+		while(_g < _g1.length) {
+			let kind = _g1[_g];
+			++_g;
+			let canvas = window.document.createElement("canvas");
+			canvas.addEventListener("webglcontextcreationerror",function(e) {
+				let m = e.statusMessage;
+				if(m != null && m != "" && messages.indexOf(m) < 0) {
+					messages.push(m);
+				}
+			});
+			let gl;
+			try {
+				gl = canvas.getContext(kind,{ alpha : false, stencil : true});
+			} catch( _g ) {
+				let e = haxe_Exception.caught(_g).unwrap();
+				messages.push(Std.string(e));
+				gl = null;
+			}
+			if(gl == null) {
+				continue;
+			}
+			this.version = kind == "webgl2" ? 2 : 1;
+			this.renderer = core_WebGLProbe.gpuName(gl);
+			let lose = gl.getExtension("WEBGL_lose_context");
+			if(lose != null) {
+				lose.loseContext();
+			}
+			return this;
+		}
+		let api = w.WebGLRenderingContext == null ? "no WebGL API in this browser" : "getContext returned null";
+		this.reason = messages.length == 0 ? api : api + ": " + messages.join(" | ");
+		return this;
+	}
+	static gpuName(gl) {
+		let info = gl.getExtension("WEBGL_debug_renderer_info");
+		let name;
+		try {
+			name = gl.getParameter(info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+		} catch( _g ) {
+			name = null;
+		}
+		if(name == null) {
+			return "";
+		} else {
+			return Std.string(name);
+		}
+	}
+}
+$hxClasses["core.WebGLProbe"] = core_WebGLProbe;
+core_WebGLProbe.__name__ = "core.WebGLProbe";
+Object.assign(core_WebGLProbe.prototype, {
+	__class__: core_WebGLProbe
+});
 class core_log_IdBadge {
 	static show(id) {
 		let doc = window.document;
@@ -4035,8 +4207,18 @@ class core_log_IdBadge {
 			return;
 		}
 		core_log_IdBadge.crashShown = true;
+		core_log_IdBadge.openPanel("crash",message);
+	}
+	static noWebGL(details) {
+		let loading = window.document.getElementById("loading");
+		if(loading != null) {
+			loading.style.display = "none";
+		}
+		core_log_IdBadge.openPanel("nogl",details);
+	}
+	static openPanel(id,message) {
 		let doc = window.document;
-		let panel = doc.getElementById("crash");
+		let panel = doc.getElementById(id);
 		if(panel == null) {
 			return;
 		}
@@ -60979,6 +61161,28 @@ $hxClasses["player.TeleportArc"] = player_TeleportArc;
 player_TeleportArc.__name__ = "player.TeleportArc";
 Object.assign(player_TeleportArc.prototype, {
 	__class__: player_TeleportArc
+});
+class ui_BootScreen {
+	constructor(s2d) {
+	}
+	show(label,progress,step,count) {
+		let doc = window.document;
+		let t = doc.getElementById("loading-text");
+		if(t != null) {
+			t.textContent = "Világ felépítése: " + label + "… (" + (step + 1) + "/" + count + ")";
+		}
+		let bar = doc.getElementById("loading-bar");
+		if(bar != null) {
+			bar.style.width = Math.round(progress * 100) + "%";
+		}
+	}
+	dispose() {
+	}
+}
+$hxClasses["ui.BootScreen"] = ui_BootScreen;
+ui_BootScreen.__name__ = "ui.BootScreen";
+Object.assign(ui_BootScreen.prototype, {
+	__class__: ui_BootScreen
 });
 var ui_ClickMode = $hxEnums["ui.ClickMode"] = { __ename__:true,__constructs__:null
 	,None: {_hx_name:"None",_hx_index:0,__enum__:"ui.ClickMode",toString:$estr}
