@@ -4151,7 +4151,7 @@ class core_WebGLHelpView {
 			let address = step.address;
 			if(address != null) {
 				let row = doc.createElement("div");
-				row.className = "mid";
+				row.className = "addr";
 				let code = doc.createElement("code");
 				code.textContent = address;
 				let btn = doc.createElement("button");
