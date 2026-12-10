@@ -2050,6 +2050,8 @@ class borzsony_Main extends hxd_App {
 			if(gl.version == 0) {
 				core_log_Log.write(2,"webgl","no WebGL context: " + gl.reason);
 				core_log_Log.flush();
+				let nav = $global.navigator;
+				core_WebGLHelpView.show(new core_WebGLHelp(nav.userAgent,nav.brave != null));
 				core_log_IdBadge.noWebGL(gl.reason);
 				return;
 			}
@@ -4088,6 +4090,86 @@ class core_UserData {
 }
 $hxClasses["core.UserData"] = core_UserData;
 core_UserData.__name__ = "core.UserData";
+class core_WebGLHelp {
+	constructor(ua,brave) {
+		if(brave == null) {
+			brave = false;
+		}
+		let has = function(s) {
+			return ua.indexOf(s) >= 0;
+		};
+		let restart = "Frissítsd a böngészőt, majd zárd be teljesen és indítsd újra.";
+		let lockdown = "Ha be van kapcsolva a Zárolt mód (Lockdown Mode), az letiltja a WebGL-t: Beállítások → Adatvédelem és biztonság.";
+		if(has("iPhone") || has("iPad") || has("iPod")) {
+			this.browser = "iOS";
+			this.steps = [{ text : "Zárd be teljesen a böngészőt, és nyisd meg újra."},{ text : lockdown}];
+		} else if(has("Android")) {
+			this.browser = "Android";
+			this.steps = [{ text : restart},{ text : "Ha így sem megy, indítsd újra a telefont, vagy próbáld meg egy másik böngészővel."}];
+		} else if(has("Firefox/")) {
+			this.browser = "Firefox";
+			this.steps = [{ text : "Írd be a címsorba, keresd meg a webgl.disabled sort, és állítsd false értékre:", address : "about:config"},{ text : "Kapcsold be a hardveres gyorsítást (Általános → Teljesítmény):", address : "about:preferences"},{ text : restart}];
+		} else if(has("Safari/") && !has("Chrome/") && !has("Chromium/")) {
+			this.browser = "Safari";
+			this.steps = [{ text : restart},{ text : lockdown}];
+		} else {
+			let scheme = "chrome";
+			this.browser = brave ? "Brave" : has("Edg/") ? "Edge" : has("OPR/") ? "Opera" : "Chrome";
+			if(brave) {
+				scheme = "brave";
+			} else if(this.browser == "Edge") {
+				scheme = "edge";
+			} else if(this.browser == "Opera") {
+				scheme = "opera";
+			}
+			this.steps = [{ text : restart + " Egy grafikus hiba után az újraindításig tiltva maradhat a WebGL."},{ text : "Írd be a címsorba, kapcsold be a grafikus (hardveres) gyorsítást, majd indítsd újra:", address : "" + scheme + "://settings/system"},{ text : "Ha így sem megy, itt látszik, mi tiltja a WebGL-t:", address : "" + scheme + "://gpu"}];
+		}
+	}
+}
+$hxClasses["core.WebGLHelp"] = core_WebGLHelp;
+core_WebGLHelp.__name__ = "core.WebGLHelp";
+Object.assign(core_WebGLHelp.prototype, {
+	__class__: core_WebGLHelp
+});
+class core_WebGLHelpView {
+	static show(help) {
+		let doc = window.document;
+		let name = doc.getElementById("nogl-browser");
+		let list = doc.getElementById("nogl-steps");
+		if(name == null || list == null) {
+			return;
+		}
+		name.textContent = help.browser;
+		list.textContent = "";
+		let _g = 0;
+		let _g1 = help.steps;
+		while(_g < _g1.length) {
+			let step = _g1[_g];
+			++_g;
+			let li = doc.createElement("li");
+			li.textContent = step.text;
+			let address = step.address;
+			if(address != null) {
+				let row = doc.createElement("div");
+				row.className = "mid";
+				let code = doc.createElement("code");
+				code.textContent = address;
+				let btn = doc.createElement("button");
+				btn.type = "button";
+				btn.textContent = "Másolás";
+				btn.onclick = function(_) {
+					core_log_IdBadge.copy(address,code,btn);
+				};
+				row.appendChild(code);
+				row.appendChild(btn);
+				li.appendChild(row);
+			}
+			list.appendChild(li);
+		}
+	}
+}
+$hxClasses["core.WebGLHelpView"] = core_WebGLHelpView;
+core_WebGLHelpView.__name__ = "core.WebGLHelpView";
 class core_WebGLProbe {
 	constructor() {
 		this.reason = "";

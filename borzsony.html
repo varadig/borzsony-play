@@ -23,7 +23,7 @@
   .panel h2 { margin: 0; font-size: 20px; color: #ffd9a0; }
   .panel pre { margin: 0; max-height: 30vh; overflow: auto; text-align: left; font-size: 12px; color: #d8c8a0; background: #2a241c; padding: 8px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
   .panel ol { margin: 0; padding-left: 22px; text-align: left; line-height: 1.45; }
-  .panel kbd { font: 13px ui-monospace, monospace; background: #2a241c; padding: 1px 5px; border-radius: 4px; user-select: all; -webkit-user-select: all; }
+  .panel li .mid { margin: 4px 0 8px; }
   .panel .row button { font: 14px system-ui, sans-serif; border: 0; border-radius: 4px; padding: 6px 14px; margin: 0 4px; cursor: pointer; background: #3a3226; color: #ece4d0; }
 </style>
 </head>
@@ -38,12 +38,8 @@
 </div></div>
 <div id="nogl" class="panel"><div>
   <h2>A böngésző most nem ad 3D-s grafikát (WebGL)</h2>
-  <div>A játék WebGL-lel rajzol, de ez a böngésző most nem engedi. Általában ez segít:</div>
-  <ol>
-    <li><b>Indítsd újra a böngészőt</b> (ha frissítés vár rá, előbb frissítsd). A Chrome egy grafikus hiba után az újraindításig letiltja a WebGL-t.</li>
-    <li><b>Kapcsold be a hardveres gyorsítást:</b> Chrome-ban Beállítások → Rendszer → „Grafikus gyorsítás használata, ha rendelkezésre áll”, majd indítsd újra.</li>
-    <li>Ha így sem megy, nyisd meg a <kbd>chrome://gpu</kbd> oldalt: ha a „WebGL” sorban „Disabled” áll, a böngésző vagy a gép tiltja, ilyenkor próbáld meg egy másik böngészővel.</li>
-  </ol>
+  <div>A játék WebGL-lel rajzol, de ez a böngésző most nem engedi. Teendők (<span id="nogl-browser"></span>):</div>
+  <ol id="nogl-steps"></ol>
   <div class="mid">Azonosító hibajelentéshez: <code></code><button type="button">Másolás</button></div>
   <pre></pre>
   <div class="row"><button type="button" data-act="reload">Újratöltés</button></div>
@@ -70,6 +66,6 @@
   if (typeof WebGL2RenderingContext !== "undefined") patch(WebGL2RenderingContext.prototype);
 })();
 </script>
-<script src="borzsony.js?v=2aa4a2c-20261210115719"></script>
+<script src="borzsony.js?v=5044b84-20261210120426"></script>
 </body>
 </html>
